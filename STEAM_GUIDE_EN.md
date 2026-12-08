@@ -46,7 +46,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [*] [b]Scope[/b]: ground items only, counted per item type.
 [*] [b]Two limits[/b]: per chunk (8×8 tiles) and per player's scan area; exceeding either triggers it.
 [*] [b]Detected on drop[/b]: items are queued for checking as they land; periodic scans are the backstop.
-[*] [b]Never auto-cleaned[/b]: favorites, containers holding items, the protected list.
+[*] [b]Never auto-cleaned[/b]: favorites, items set down with "Place Item", containers holding items, the protected list.
 [/list]
 [h3]Warning first[/h3]
 {{img:03-warn.jpg}}
@@ -226,6 +226,18 @@ Lists take item IDs (Base.Log) or English names, separated by commas or semicolo
 [list]
 [*] In multiplayer check "Allow manual deletion".
 [*] Favorites and equipped/worn items never show it.
+[/list]
+[h3]Want some items always cleaned (e.g. pinecones from chopping trees)?[/h3]
+[list]
+[*] This mod has no "always remove" list; it only removes the excess over a limit. Tree-chopping drops count as natural items and use the high-tolerance limits.
+[*] For always-remove, use the vanilla "World Item Removal List" on the sandbox World page:
+[list]
+[*] Enter item IDs, e.g. Base.Pinecone
+[*] "Hours for Removal List" sets how many in-game hours they stay after landing (default 24)
+[*] Removal only happens when that part of the map loads again; nothing is removed while players stay nearby
+[*] Safehouses aren't exempt: listed items left with "Drop" in a base are removed too; ones set down with "Place Item" are not
+[/list]
+[*] Both can be used together: the vanilla list for junk nobody wants, this mod for piles that grow too large.
 [/list]
 [h3]Why were my chickens removed?[/h3]
 [list]
