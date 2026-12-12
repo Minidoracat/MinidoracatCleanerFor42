@@ -49,5 +49,14 @@
   "Sandbox_MinidoracatCleanerFor42_HighToleranceMaxPerTypeArea": "검사 범위 한도(고허용)",
   "Sandbox_MinidoracatCleanerFor42_HighToleranceMaxPerTypeArea_tooltip": "고허용 아이템의 검사 범위 합계입니다(플레이어마다 따로 셈). 0으로 설정하면 고허용 아이템은 범위 한도에서 제외됩니다.",
   "Sandbox_MinidoracatCleanerFor42_HighToleranceList": "고허용 아이템 목록",
-  "Sandbox_MinidoracatCleanerFor42_HighToleranceList_tooltip": "버린 사람 기록 유무와 관계없이 고허용 한도를 쓸 아이템입니다. 아이템 ID(예: Base.Log)나 영어 이름을 입력합니다. 이름의 일부만 써도 되지만 1~2글자 항목은 단어 전체가 같아야 합니다(예: TV). 번역된 이름은 싱글 플레이에서만 작동합니다: 멀티플레이 서버는 재시작할 때마다 이 칸의 영어가 아닌 글자를 망가뜨리며, 관리자가 접속하면 경고합니다. 쉼표, 전각 쉼표 또는 세미콜론으로 구분합니다. 보호 목록과의 차이: 고허용은 한도만 올리므로 그 이상은 여전히 정리되지만, 보호 목록은 절대 정리하지 않습니다. 비워 두어도 괜찮습니다. 기록이 없는 아이템은 이미 자동으로 고허용이 됩니다. ('아이템을 버린/옮긴 사람 기록'이 꺼져 있으면 어떤 아이템에도 기록이 없으므로 이 목록만 적용됩니다.)"
+  "Sandbox_MinidoracatCleanerFor42_HighToleranceList_tooltip": "버린 사람 기록 유무와 관계없이 고허용 한도를 쓸 아이템입니다. 아이템 ID(예: Base.Log)나 영어 이름을 입력합니다. 이름의 일부만 써도 되지만 1~2글자 항목은 단어 전체가 같아야 합니다(예: TV). 번역된 이름은 싱글 플레이에서만 작동합니다: 멀티플레이 서버는 재시작할 때마다 이 칸의 영어가 아닌 글자를 망가뜨리며, 관리자가 접속하면 경고합니다. 쉼표, 전각 쉼표 또는 세미콜론으로 구분합니다. 보호 목록과의 차이: 고허용은 한도만 올리므로 그 이상은 여전히 정리되지만, 보호 목록은 절대 정리하지 않습니다. 비워 두어도 괜찮습니다. 기록이 없는 아이템은 이미 자동으로 고허용이 됩니다. ('아이템을 버린/옮긴 사람 기록'이 꺼져 있으면 어떤 아이템에도 기록이 없으므로 이 목록만 적용됩니다.)",
+  "Sandbox_MinidoracatCleanerRewards": "Minidoracat Cleaner - 보상",
+  "Sandbox_MinidoracatCleanerFor42_RewardEnabled": "청소 보상 지급",
+  "Sandbox_MinidoracatCleanerFor42_RewardEnabled_tooltip": "멀티플레이 전용이며 Minidoracat Economy가 필요합니다. 플레이어가 Cleaner의 삭제 메뉴로 바닥 아이템을 삭제하면 서버가 대상 아이템마다 생존자 코인을 지급합니다. 대상은 자동 청소도 안전하게 취급하는 바닥 아이템입니다(즐겨찾기, 설치물, 보호 목록 항목, 내용물이 든 용기는 제외). 용기 안의 아이템은 세지 않습니다. 자동 청소와 싱글플레이는 지급하지 않습니다. 호스트는 Economy 관리 패널에서 이 모드의 출처에 일일 지급액도 설정해야 합니다. 새 출처는 0으로 시작하며 0이면 지급하지 않습니다.",
+  "Sandbox_MinidoracatCleanerFor42_RewardPerItem": "아이템당 코인",
+  "Sandbox_MinidoracatCleanerFor42_RewardPerItem_tooltip": "대상 아이템 하나마다 지급하는 생존자 코인. 0이면 지급하지 않습니다.",
+  "Sandbox_MinidoracatCleanerFor42_RewardDailyCap": "플레이어당 일일 한도(코인)",
+  "Sandbox_MinidoracatCleanerFor42_RewardDailyCap_tooltip": "경제 계정 하나가 보상일마다 청소로 받을 수 있는 생존자 코인의 최대치입니다. 날짜는 Economy의 일일 보상과 함께 바뀝니다. 한도를 넘는 일괄 삭제는 한도까지만 지급되며 아이템은 그대로 삭제됩니다. 0이면 청소 보상이 없습니다.",
+  "Sandbox_MinidoracatCleanerFor42_RewardFloorMinutes": "바닥에 놓인 최소 시간(실제 분)",
+  "Sandbox_MinidoracatCleanerFor42_RewardFloorMinutes_tooltip": "서버가 같은 칸에 놓인 것을 이 실제 분 동안 확인한 뒤에야 대상이 됩니다. 다른 칸으로 옮기면 타이머가 다시 시작되고, 같은 칸에 다시 놓으면 그렇지 않습니다. 서버에 기록이 없는 아이템(예: 재시작 직후)은 대상이 아니지만 삭제는 됩니다. 서버는 메인 인벤토리에서 떨어뜨린 아이템과 주기적인 바닥 스캔에서 찾은 아이템을 기록하므로, 아이템 청소를 끄면 메인 인벤토리에서 떨어뜨린 것만 기록됩니다. 재시작 간격보다 충분히 짧게 설정하세요. 0이면 시간 검사를 하지 않습니다."
 }

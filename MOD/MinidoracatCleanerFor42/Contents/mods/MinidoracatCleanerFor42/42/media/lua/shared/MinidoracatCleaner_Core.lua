@@ -91,6 +91,11 @@ Cleaner.DEFAULTS = {
     RanchBreedingOverrides = "",
     AnimalScanRadius = 64,
     AnimalScanIntervalSeconds = 10,
+    -- 清理獎勵（server/MinidoracatCleaner_Rewards.lua）。每日上限 0＝不發；落地門檻 0＝不檢查
+    RewardEnabled = false,
+    RewardPerItem = 1,
+    RewardDailyCap = 30,
+    RewardFloorMinutes = 30,
 }
 
 Cleaner.CONSTANTS = {
@@ -184,6 +189,13 @@ Cleaner.CONSTANTS = {
     -- 袋子內容量由玩家決定，成本要綁請求；用完只是膠囊框多寫一句「沒檢查完」，不擋刪除。
     -- 一次刪除選 100 件、袋子各裝幾十件時遠低於此
     NESTED_VISIT_LIMIT = 2000,
+    -- 清理獎勵落地觀測表每一代的筆數上限（兩代輪替，最多約兩倍）。掃描的寫入量由地上物品數決定，
+    -- 所以要硬上限。校準旋鈕不是實測值：正式服安全地板物品總數沒量過，DebugMenuEnabled 開著時
+    -- 每次輪替寫一行 reward_observe_rotate，輪替太頻繁（物品還沒躺滿門檻就被擠掉）就往上調
+    REWARD_OBSERVE_LIMIT = 25000,
+    -- Economy 拒絕後的冷卻：帳戶凍結、餘額滿只停這個帳戶；來源關閉、額度用完等來源層錯誤全服停
+    REWARD_ACCOUNT_COOLDOWN_MS = 600000,
+    REWARD_SOURCE_COOLDOWN_MS = 60000,
 }
 
 local function trim(value)
@@ -798,11 +810,17 @@ function Cleaner.isSafeFloorCandidate(item, worldObj, protectMatcher)
     return true
 end
 
+-- 格子座標壓成一個數字（清理獎勵的觀測表與右鍵預查共用，兩端算法必須一致）：不為每次觀測配字串。
+-- x、y 小於 65536（B42 地圖座標遠低於此），z 在 -64..63；最大約 5.5e11，double 精確表示
+function Cleaner.packSquarePos(square)
+    return square:getX() + square:getY() * 65536 + (square:getZ() + 64) * 4294967296
+end
+
 -- 高容忍桶的歸屬。兩個管道共用同一組高閾值：
 --   ① 身上沒有丟棄者標記 → 世界原生，或 MOD 安裝前就躺在地上的舊物
 --   ② 命中高容忍清單 → 管理員明確指定要放寬的物品
--- 為什麼用「有沒有標記」而不是判斷物種：引擎其實有完美的判別式
--- IsoWorldInventoryObject.dropTime（預設 -1.0，只在被丟到地上時賦值；:65,101），原版
+-- 為什麼用「有沒有標記」而不是判斷物種：引擎其實有近乎完美的判別式
+-- IsoWorldInventoryObject.dropTime（預設 -1.0，建立落地物件時賦值；42.22.2 的 :67,103），原版
 -- 自己就是靠 dropTime > -1 決定要不要自動移除地上物品（IsoGridSquare.java:3284）。
 -- 但它是沒有 getter 的 public instance field，Kahlua 不暴露 → Lua 讀出來是 nil 且不報錯。
 -- 我們自己在伺服器端蓋的丟棄者章，就是同一語意在 Lua 端唯一能取得的近似。
@@ -1432,11 +1450,15 @@ function Cleaner.removeFloorItem(item, worldObj, square)
             end
         end
     end
-    -- ISTransferAction.lua:156-159
-    square:transmitRemoveItemFromSquare(worldObj)
+    -- ISTransferAction.lua:156-159。第二個回傳值＝引擎確實從這格移除（清理獎勵只算這種）：
+    -- -1 是物件不在 square.objects（IsoGridSquare.java:5933-5935）。方法本體拋的 Java 例外被 Kahlua 記進
+    -- log、不推回傳值，這裡拿到 nil（MethodCaller.java:34-44）；參數轉換失敗才變成 Lua error 往上拋
+    -- （LuaJavaInvoker.java:131-150）。
+    -- 第一個回傳值照舊恆為 true：不在格子上的孤兒也要照常清掉，否則自動清理每輪重排同一件
+    local index = square:transmitRemoveItemFromSquare(worldObj)
     square:removeWorldObject(worldObj)
     item:setWorldItem(nil)
-    return true
+    return true, type(index) == "number" and index >= 0
 end
 
 -- sendRemoveItemFromContainer 只同步三類容器（GameServer.java:2445-2461）：玩家背包（getCharacter

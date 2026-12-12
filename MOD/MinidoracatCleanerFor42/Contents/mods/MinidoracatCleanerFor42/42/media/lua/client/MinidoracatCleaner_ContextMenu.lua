@@ -1,5 +1,6 @@
 require "MinidoracatCleaner_Core"
 require "MinidoracatCleaner_Skin"
+require "MinidoracatCleaner_RewardUI"
 require "ISUI/ISInventoryPane"
 
 local Cleaner = MinidoracatCleaner
@@ -246,6 +247,9 @@ local function onFillInventoryObjectContextMenu(playerNum, context, items)
     -- 一般物品不跳確認框，用原版垃圾袋圖示和其他選項區隔（寫法同原版 ISFarmingMenu.lua:123）；
     -- 不用紅字：原版選單的紅字是「不能用」（ISContextMenu.lua:441-472）
     option.iconTexture = getTexture("Item_Garbagebag")
+    -- 清理獎勵：規則、額度與預查寫在這個選項的滑鼠提示，不另加一列（2026-12-13 使用者裁定）
+    Cleaner.RewardUI.decorateDeleteOption(option, playerNum, deletable)
+    Cleaner.RewardUI.addAdminShortcut(context, playerNum)
 end
 
 -- ===== 家具放置紀錄（MP）=====

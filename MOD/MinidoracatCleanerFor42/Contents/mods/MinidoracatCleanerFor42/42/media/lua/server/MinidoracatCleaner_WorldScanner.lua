@@ -98,6 +98,8 @@ local function makeJob(kind, chunks, players)
         overlays = getContainerOverlays(),
         highSet = Cleaner.getHighToleranceMatcher(),
         stampsEnabled = Cleaner.getOption("TouchTraceEnabled") ~= false,
+        -- 清理獎勵的落地觀測（Rewards.lua 只在伺服器載入）；整份工作快照一次，同 stampsEnabled
+        rewardObserve = Cleaner.Rewards ~= nil and Cleaner.Rewards.observing(),
     }
 end
 
@@ -420,6 +422,8 @@ local function scanSquare(job, chunk, square, visits)
         limit = 0
     end
     visits.left = visits.left - limit
+    local rewardPos = job.rewardObserve and limit > 0 and Cleaner.Rewards.packPos(square)
+    local rewardNow = rewardPos and getTimestampMs()
     for index = start, start + limit - 1 do
         local worldObj = worldObjects:get(index)
         local item = worldObj and worldObj:getItem()
@@ -443,6 +447,10 @@ local function scanSquare(job, chunk, square, visits)
                 end
             end
             if Cleaner.isSafeFloorCandidate(item, worldObj, job.protectSet) then
+                -- 放在 addCandidate 之前、不放進去：它在榜滿或額度用完時提早 return
+                if rewardPos then
+                    Cleaner.Rewards.observe(item:getID(), rewardPos, rewardNow)
+                end
                 addCandidate(job, bucket, key, fullType, item, square)
             end
         end

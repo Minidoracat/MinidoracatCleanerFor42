@@ -1,4 +1,5 @@
 require "MinidoracatCleaner_Core"
+require "MinidoracatCleaner_RewardUI"
 require "TimedActions/ISInventoryTransferAction"
 require "TimedActions/ISGrabItemAction"
 
@@ -169,6 +170,8 @@ local function requestSandboxTextNotice()
     end
     Events.OnTick.Remove(requestSandboxTextNotice)
     sendClientCommand(playerObj, Cleaner.COMMAND_MODULE, "sandboxTextQuery", {})
+    -- 清理獎勵的今日狀態與服主設定問題：同一個時機（RewardUI.lua）
+    Cleaner.RewardUI.requestStatus()
 end
 
 local function scheduleSandboxTextNotice()
@@ -374,6 +377,12 @@ local function onServerCommand(module, command, args)
         Cleaner.showPlacedInfo(args)
     elseif command == "sandboxText" then
         Cleaner.showSandboxTextNotice(args)
+    elseif command == "rewardStatus" then
+        Cleaner.RewardUI.onStatus(args)
+    elseif command == "rewardPeek" then
+        Cleaner.RewardUI.onPeek(args)
+    elseif command == "rewardResult" then
+        Cleaner.RewardUI.onResult(args)
     end
 end
 

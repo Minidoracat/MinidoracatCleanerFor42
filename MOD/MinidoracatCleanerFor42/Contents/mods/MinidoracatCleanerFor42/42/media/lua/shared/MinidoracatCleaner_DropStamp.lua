@@ -31,6 +31,14 @@ local function markDirty(square)
     end
 end
 
+-- 清理獎勵的落地計時（Rewards.lua 只在伺服器載入）。不放進 stamp／markDirty：前者受
+-- TouchTraceEnabled 控制，後者在地板清理停用時直接 return，兩者關掉都不該停掉獎勵計時
+local function noteDrop(item)
+    if Cleaner.Rewards then
+        Cleaner.Rewards.noteDrop(item)
+    end
+end
+
 local function onProcessTransaction(action, character, item, source, destination, args)
     if action ~= "dropOnFloor" then
         return
@@ -55,6 +63,7 @@ local function installDropHooks()
         stamp(self.item, self.character)
         local result = originalWorldComplete(self)
         stamp(self.item, self.character)
+        noteDrop(self.item)
         local square = self.item and self.item:getWorldItem() and self.item:getWorldItem():getSquare() or self.sq
         markDirty(square)
         return result
@@ -65,6 +74,7 @@ local function installDropHooks()
         stamp(self.item, self.character)
         local result = originalVehicleComplete(self)
         stamp(self.item, self.character)
+        noteDrop(self.item)
         local square = self.item and self.item:getWorldItem() and self.item:getWorldItem():getSquare() or self.dropSquare
         markDirty(square)
         return result
@@ -79,6 +89,8 @@ local function installDropHooks()
         local result = originalTransfer(self, character, item, srcContainer, destContainer, dropSquare)
         if dropsOnFloor then
             stamp(result or item, character)
+            -- 點燃的蠟燭會換新物品，計時跟著落地的那件（ISTransferAction.lua:168-183）
+            noteDrop(result or item)
             local square = result and result:getWorldItem() and result:getWorldItem():getSquare() or dropSquare
             markDirty(square)
         else

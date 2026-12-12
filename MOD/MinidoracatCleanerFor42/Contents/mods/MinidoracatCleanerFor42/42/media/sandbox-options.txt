@@ -235,3 +235,46 @@ option MinidoracatCleanerFor42.AnimalScanIntervalSeconds
     page = MinidoracatCleanerAnimals,
     translation = MinidoracatCleanerFor42_AnimalScanIntervalSeconds,
 }
+
+/* ============ 清理獎勵（GitHub #1，需要 MinidoracatEconomyFor42） ============ */
+
+/* 多人伺服器玩家手動刪除地上的安全物品時發倖存幣。服主另須在 Economy 管理台給本 MOD 的來源
+   設每日額度（新來源預設 0＝禁發）。每日上限 0＝不發，落地門檻 0＝不檢查：兩個 0 方向相反 */
+
+option MinidoracatCleanerFor42.RewardEnabled
+{
+    type = boolean,
+    default = false,
+    page = MinidoracatCleanerRewards,
+    translation = MinidoracatCleanerFor42_RewardEnabled,
+}
+
+option MinidoracatCleanerFor42.RewardPerItem
+{
+    type = integer,
+    min = 0,
+    max = 1000,
+    default = 1,
+    page = MinidoracatCleanerRewards,
+    translation = MinidoracatCleanerFor42_RewardPerItem,
+}
+
+option MinidoracatCleanerFor42.RewardDailyCap
+{
+    type = integer,
+    min = 0,
+    max = 100000,
+    default = 30,
+    page = MinidoracatCleanerRewards,
+    translation = MinidoracatCleanerFor42_RewardDailyCap,
+}
+
+option MinidoracatCleanerFor42.RewardFloorMinutes
+{
+    type = integer,
+    min = 0,
+    max = 1440,
+    default = 30,
+    page = MinidoracatCleanerRewards,
+    translation = MinidoracatCleanerFor42_RewardFloorMinutes,
+}

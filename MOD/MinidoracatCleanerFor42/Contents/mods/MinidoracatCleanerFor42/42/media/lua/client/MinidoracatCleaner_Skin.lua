@@ -102,7 +102,8 @@ end
 Skin.VirtualList = VLIST
 
 -- 通知：框架 Toast（右上滑入堆疊，跨 MOD 共用疊放不重疊）；缺席退 halo。
--- kind："ok"（綠）/"error"（紅）/nil（一般），選用、用 ... 接（同 fill）。playerObj 允許 nil（此時只出 Toast）。
+-- kind："ok"（綠）/"error"（紅）/"reward"（金框，清理獎勵入帳）/nil（一般），選用、用 ... 接（同 fill）。
+-- playerObj 允許 nil（此時只出 Toast）。
 function Skin.notify(playerObj, message, ...)
     local kind = ...
     if TOAST then
@@ -111,6 +112,12 @@ function Skin.notify(playerObj, message, ...)
             colors = {
                 surface = Skin.COLORS.ERROR_SURFACE,
                 border = Skin.COLORS.ERROR_TEXT,
+                text = Skin.COLORS.TEXT,
+            }
+        elseif kind == "reward" then
+            colors = {
+                surface = Skin.COLORS.BG_PANEL,
+                border = Skin.COLORS.ACCENT,
                 text = Skin.COLORS.TEXT,
             }
         end
@@ -125,6 +132,8 @@ function Skin.notify(playerObj, message, ...)
     if playerObj then
         if kind == "error" then
             playerObj:setHaloNote(message, 255, 120, 120, 240)
+        elseif kind == "reward" then
+            playerObj:setHaloNote(message, 255, 217, 102, 240)
         else
             playerObj:setHaloNote(message, 120, 255, 120, 240)
         end

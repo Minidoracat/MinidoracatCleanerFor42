@@ -49,5 +49,14 @@
   "Sandbox_MinidoracatCleanerFor42_MaxRanchBreedingPerGroup": "繁殖上限：圈养（每座农场）",
   "Sandbox_MinidoracatCleanerFor42_MaxRanchBreedingPerGroup_tooltip": "不会删除任何动物，只会阻止农场超过此数量继续增长。当一座农场某分组未进入老年的现有动物加上未出生动物（怀孕和受精蛋）超过此数值，会终止最新怀孕并把最新受精蛋变回普通蛋；最接近出生的会保留，不会碰任何活着的动物。老年动物不计入：它们不能再生、很快会老死，如果占着名额，满员的农场生不出接班的幼崽，最后会整群老死。因此农场可能暂时多出几只正在老死的动物；需要硬性上限时，请同时设置上方的清除上限（会先删老年动物）。",
   "Sandbox_MinidoracatCleanerFor42_RanchBreedingOverrides": "繁殖上限覆盖：圈养（每座农场）",
-  "Sandbox_MinidoracatCleanerFor42_RanchBreedingOverrides_tooltip": "针对上方繁殖上限的逐分组例外。例如 chicken=20 让每座农场的鸡最多自然增长到 20 只；未列出的分组使用默认值。填 0 表示该分组不做繁殖抑制。只取消尚未出生的（怀孕和受精蛋），不会删除任何动物。分组请填分组 key（例如 rat=20）或英文名称；翻译名称只在单机有效，多人服务器每次重启都会把非英文字弄坏。"
+  "Sandbox_MinidoracatCleanerFor42_RanchBreedingOverrides_tooltip": "针对上方繁殖上限的逐分组例外。例如 chicken=20 让每座农场的鸡最多自然增长到 20 只；未列出的分组使用默认值。填 0 表示该分组不做繁殖抑制。只取消尚未出生的（怀孕和受精蛋），不会删除任何动物。分组请填分组 key（例如 rat=20）或英文名称；翻译名称只在单机有效，多人服务器每次重启都会把非英文字弄坏。",
+  "Sandbox_MinidoracatCleanerRewards": "Minidoracat 清理器 - 清理奖励",
+  "Sandbox_MinidoracatCleanerFor42_RewardEnabled": "发放清理奖励",
+  "Sandbox_MinidoracatCleanerFor42_RewardEnabled_tooltip": "仅在多人服务器生效，需要 Minidoracat Economy。玩家用清理器的删除选项删除地上物品时，服务器按合格件数发放幸存币。合格是指自动清理也会视为安全的地上物品：不是收藏、不是摆放的物件、不在保护列表、不是装着东西的容器。容器里的物品不算。自动清理与单人游戏一律不发。服主还要在 Economy 管理面板给本 MOD 的来源设置每日额度：新来源默认 0，0 就不会发放。",
+  "Sandbox_MinidoracatCleanerFor42_RewardPerItem": "每件奖励（幸存币）",
+  "Sandbox_MinidoracatCleanerFor42_RewardPerItem_tooltip": "每件合格物品发放几枚幸存币。0＝不发。",
+  "Sandbox_MinidoracatCleanerFor42_RewardDailyCap": "每人每日上限（幸存币）",
+  "Sandbox_MinidoracatCleanerFor42_RewardDailyCap_tooltip": "同一个经济账户每个奖励日最多从清理获得几枚幸存币，换日时间与 Economy 的每日奖励一致。一批删除超过上限时只发到上限为止，物品照样删除。0＝完全不发清理奖励。",
+  "Sandbox_MinidoracatCleanerFor42_RewardFloorMinutes": "落地门槛（现实分钟）",
+  "Sandbox_MinidoracatCleanerFor42_RewardFloorMinutes_tooltip": "服务器看到物品在同一格放满这么多现实分钟后才算合格。移到别格会重新计时，放回同一格不会。服务器没有记录的物品（例如服务器刚重启）不算，但照样删除。服务器会记录从主物品栏丢下的物品，以及定期地面扫描看到的物品，所以关闭物品清理后只有主物品栏丢下的会被记录。请设得远小于服务器重启间隔。0＝不检查时间。"
 }

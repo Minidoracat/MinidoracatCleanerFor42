@@ -1,6 +1,7 @@
 --[[
 用假的 PZ 全域驅動真正的 Core.lua / WorldScanner.lua / Commands.lua / AnimalScanner.lua /
-DropStamp.lua / Client.lua / Tooltip.lua / AnimalBreeding.lua / Picker.lua / WorldAudit.lua，跑四十七個情境並斷言結果。
+DropStamp.lua / Client.lua / Tooltip.lua / AnimalBreeding.lua / Picker.lua / WorldAudit.lua / Rewards.lua /
+RewardUI.lua，跑四十九個情境並斷言結果。
 
     lua scripts/smoke_harness.lua        （在 repo 根目錄執行）
 
@@ -116,6 +117,14 @@ DropStamp.lua / Client.lua / Tooltip.lua / AnimalBreeding.lua / Picker.lua / Wor
             袋子走訪額度用完時膠囊框寫「沒檢查完」；框不擋操作（退回框開在游標上、夾在畫面裡、手把玩家放在
             自己那塊畫面中央、收框不改遊戲速度；框架 rev 26 時帶 modal = false 與 anchor，舊框架與分割畫面
             第 2–4 位手把玩家走原版框）；伺服器照舊刪膠囊，manual_delete 紀錄帶 contained=
+情境四十八：清理獎勵的伺服器端（GitHub #1）——只發 MP 手動刪除、確實從格子移除的安全地上物品；
+            伺服器自己觀測落地時間（換格重計、輪替兩代、一個門檻內又滿就不輪替）；每日上限、每件枚數
+            與截斷；帳戶各自獨立、換日重算、獎勵日倒退停發、重啟不重領；Economy 拒絕分來源層（全服
+            冷卻）與帳戶層（只冷卻那個帳戶並沿用錯誤碼）、rate_limited 不冷卻、拋錯不退額度並全服冷卻；
+            rewardResult／rewardStatusQuery／rewardPeek 三則指令（暫停條件、服主設定問題、預查距離與件數上限）
+情境四十九：清理獎勵的客戶端介面——進服介紹一次、刪除選項的提示（規則、預查、額度、副座位、門檻 0）、
+            預查 token 與逾時、合格物品綠框（原版每幀蓋色後補回）、結算通知的原因與 30 秒節流、狀態重查
+            時機與 10 秒節流、服主設定問題與管理台捷徑；右鍵選單與伺服器回覆的接線
 
 為什麼需要它：luac -p 只驗語法，抓不到「改了函式簽章但漏改呼叫點」這類執行期錯誤——
 hotspotKey 從兩參數改成三參數時漏改了 processDeleteQueue 的呼叫點，要等第一件物品真的被
@@ -1220,8 +1229,10 @@ local SOURCES = {
     "server/MinidoracatCleaner_WorldScanner.lua",
     "server/MinidoracatCleaner_AnimalScanner.lua",
     "server/MinidoracatCleaner_Commands.lua",
+    "server/MinidoracatCleaner_Rewards.lua",
     "client/MinidoracatCleaner_Client.lua",
     "client/MinidoracatCleaner_ContextMenu.lua",
+    "client/MinidoracatCleaner_RewardUI.lua",
     "client/MinidoracatCleaner_Tooltip.lua",
     "client/MinidoracatCleaner_Picker.lua",
     "client/MinidoracatCleaner_Skin.lua",
@@ -5248,6 +5259,951 @@ check(not inContainer(playerInv, capS), "伺服器照舊刪已收膠囊（2026-1
 check(has(logLines[#logLines] or "",
     "removed=2 contained=2 types=Base.Bag_Military=1,MinidoracatPackThrow.LoadedCapsuleMagic=1"),
     "manual_delete 紀錄帶 contained=，types= 仍在最後（實際 " .. tostring(logLines[#logLines]) .. "）")
+end)()
+
+-- ===== 情境四十八：清理獎勵（GitHub #1）=====
+;(function()
+print("情境四十八：清理獎勵（只發手動刪除的合格地上物品、落地門檻、每日上限、帳戶各自獨立、換日、重啟不重領、Economy 拒絕／拋錯／缺席時照刪）")
+local savedIsClient, savedIsServer, savedModData = isClient, isServer, ModData
+local savedEconomy = MinidoracatEconomy
+local savedRoster = onlineRoster
+isClient = function() return false end
+isServer = function() return true end
+onlineRoster = { player }
+local store = {}
+ModData = { getOrCreate = function(tag) store[tag] = store[tag] or {}; return store[tag] end,
+    get = function(tag) return store[tag] end }
+local sv = SandboxVars.MinidoracatCleanerFor42
+local savedSv = { RewardEnabled = sv.RewardEnabled, RewardPerItem = sv.RewardPerItem, RewardDailyCap = sv.RewardDailyCap,
+    RewardFloorMinutes = sv.RewardFloorMinutes, ProtectList = sv.ProtectList }
+sv.RewardEnabled, sv.RewardPerItem, sv.RewardDailyCap, sv.RewardFloorMinutes = true, 1, 5, 30
+
+local credits = {}
+local econ = { day = "20261213", enabled = true, mintCap = 1000, minted = 0, registered = 0 }
+local function makeEconomy()
+    return { v1 = {
+        API_MAJOR = 1,
+        registerSource = function(spec)
+            econ.registered = econ.registered + 1
+            econ.spec = spec
+            return { credit = function(account, currency, amount, opts)
+                credits[#credits + 1] = { account = account, currency = currency, amount = amount,
+                    requestId = opts.requestId, reasonCode = opts.reasonCode }
+                if econ.reply then return econ.reply() end
+                econ.minted = econ.minted + amount
+                return { ok = true, txId = #credits, duplicate = false }
+            end }
+        end,
+        -- rawget：p2／p3 以 player 為 __index，不能繼承 tester 的帳戶
+        principalOf = function(p) return rawget(p, "_account") end,
+        rewardDay = function() return econ.day end,
+        -- Economy 沒有設定列（來源沒登記過）時回 nil（ECIntegration.lua G.sourceStatus）
+        sourceStatus = function()
+            if econ.registered == 0 then return nil end
+            return { enabled = econ.enabled, dailyMintCap = econ.mintCap, mintToday = econ.minted }
+        end,
+        currencies = function() return { { id = "gold" }, { id = "survivor", enabled = econ.currencyOn ~= false } } end,
+    } }
+end
+MinidoracatEconomy = makeEconomy()
+
+local sq = getOrMakeSquare(100, 100, 0)
+local sq2 = getOrMakeSquare(101, 100, 0)
+local savedTransmit = sq.transmitRemoveItemFromSquare
+-- 引擎語意：回物件在 square.objects 的索引，不在就回 -1（IsoGridSquare.java:5933-5935）
+local function realTransmit(self, worldObj)
+    for i, o in ipairs(self._objs) do
+        if o == worldObj then return i - 1 end
+    end
+    return -1
+end
+sq.transmitRemoveItemFromSquare = realTransmit
+sq2.transmitRemoveItemFromSquare = realTransmit
+
+local function worldObjOf(item)
+    for _, s in ipairs({ sq, sq2 }) do
+        for _, o in ipairs(s._objs) do
+            if o._item == item then return o end
+        end
+    end
+    return nil
+end
+local function onFloor(item) return worldObjOf(item) ~= nil end
+local function floorItem(fullType, x)
+    local item = makeItem(fullType or "Reward.Junk")
+    putOnFloor(x or 100, 100, 0, item)
+    item.getWorldItem = function() return worldObjOf(item) end
+    return item
+end
+local FLOOR = { getType = function() return "floor" end }
+-- 走真正的丟棄 hook（DropStamp 包過的 ISTransferAction.transferItem）
+local function dropHook(item, square)
+    ISTransferAction.transferItem({}, player, item, nil, FLOOR, square or sq)
+end
+local function dropped(fullType, x)
+    local item = floorItem(fullType, x)
+    dropHook(item, x == 101 and sq2 or sq)
+    return item
+end
+local function ids(items)
+    local out = {}
+    for i, item in ipairs(items) do out[i] = item:getID() end
+    return out
+end
+local function del(p, items)
+    nowMs = nowMs + 1000
+    for _, fn in ipairs(clientCommandHandlers) do
+        fn("MinidoracatCleaner", "deleteItems", p, { ids = ids(items) })
+    end
+end
+local function advanceMin(m) nowMs = nowMs + m * 60000 end
+local function ledger() return store.MinidoracatCleanerRewards or {} end
+local function used(account) return (ledger().used or {})[account] end
+local function lastLog(prefix)
+    for i = #logLines, 1, -1 do
+        if logLines[i]:find(prefix, 1, true) then return logLines[i] end
+    end
+    return nil
+end
+local p2 = setmetatable({ _account = "other", getUsername = function() return "other" end,
+    getOnlineID = function() return 48 end }, { __index = player })
+player._account = "tester"
+
+require "MinidoracatCleaner_Rewards"
+SERVER_STARTED_HANDLERS[#SERVER_STARTED_HANDLERS]()
+check(econ.registered == 1 and econ.spec.modId == "MinidoracatCleanerFor42" and econ.spec.reasonCodes[1] == "mic_cleanup"
+    and econ.spec.currencies[1] == "survivor" and econ.spec.nameKey == "IGUI_MinidoracatCleaner_EconomySource",
+    "伺服器開好時登記 Economy 來源（mic_cleanup、倖存幣、名稱走翻譯鍵），服主才看得到要設額度")
+
+-- ① 沒有落地紀錄：照刪、不發（fail-closed）
+local a = floorItem()
+del(player, { a })
+check(not onFloor(a) and #credits == 0, "沒有落地紀錄的物品照刪、不發")
+
+-- ② 未滿門檻不發；滿了才發；一批跨過每日上限只發到上限，物品照刪
+local t0 = nowMs
+local b = {}
+for i = 1, 7 do b[i] = dropped() end
+nowMs = t0 + 29 * 60000
+del(player, { b[1] })
+check(not onFloor(b[1]) and #credits == 0, "落地 29 分鐘：照刪、不發")
+nowMs = t0 + 30 * 60000
+del(player, { b[2], b[3], b[4], b[5], b[6], b[7] })
+local c1 = credits[1]
+check(#credits == 1 and c1.account == "tester" and c1.amount == 5 and c1.currency == "survivor"
+    and c1.reasonCode == "mic_cleanup" and c1.requestId == "clean:20261213:1",
+    "落地 30 分鐘、一批 6 件、上限 5：只入帳一次 5 枚，requestId 帶獎勵日與序號（實際 "
+        .. tostring(c1 and c1.amount) .. " " .. tostring(c1 and c1.requestId) .. "）")
+check(not onFloor(b[7]) and used("tester") == 5, "跨過上限的那件照刪；帳本記 5")
+check((lastLog("[reward]") or ""):find("account=tester items=6 amount=5 used=5/5 seq=1 result=ok", 1, true) ~= nil,
+    "每批一行 reward 紀錄（實際 " .. tostring(lastLog("[reward]")) .. "）")
+check(lastLog("[manual_delete]") ~= nil and lastLog("[manual_delete]"):find("removed=6", 1, true) ~= nil,
+    "manual_delete 紀錄照舊")
+
+-- ③ 達上限後照刪、不再呼叫 Economy
+local c = dropped()
+advanceMin(31)
+del(player, { c })
+check(not onFloor(c) and #credits == 1, "今日已達上限：照刪、不呼叫 Economy")
+
+-- ④ 不同帳戶額度各自獨立
+local d = dropped()
+advanceMin(31)
+del(p2, { d })
+check(#credits == 2 and credits[2].account == "other" and credits[2].amount == 1 and used("other") == 1,
+    "另一個帳戶不受 tester 達上限影響")
+
+-- ⑤ 換到別格重新計時；放回同一格不重算
+local e = dropped()
+advanceMin(20)
+for i, o in ipairs(sq._objs) do if o._item == e then table.remove(sq._objs, i) break end end
+putOnFloor(101, 100, 0, e)
+dropHook(e, sq2)
+advanceMin(15)
+del(p2, { e })
+check(not onFloor(e) and #credits == 2, "換到別格後只躺 15 分鐘（總共 35）：照刪、不發")
+local f = dropped()
+advanceMin(10)
+for i, o in ipairs(sq._objs) do if o._item == f then table.remove(sq._objs, i) break end end
+putOnFloor(100, 100, 0, f)
+dropHook(f, sq)
+advanceMin(21)
+del(p2, { f })
+check(#credits == 3 and used("other") == 2, "撿起後放回同一格不重算：第一次落地滿 31 分鐘就發")
+
+-- ⑥ 引擎沒從格子移除（transmit 回 -1）：清理照舊，但不計件
+local g = dropped()
+advanceMin(31)
+sq.transmitRemoveItemFromSquare = function() return -1 end
+del(p2, { g })
+sq.transmitRemoveItemFromSquare = realTransmit
+check(not onFloor(g) and #credits == 3, "transmit 回 -1：物件照樣移除（不留孤兒），不發獎")
+
+-- ⑥b 觀測表輪替後：舊代裡同一格沿用落地時間，換了格重新計時
+local RW = MinidoracatCleaner.Rewards
+local RC = MinidoracatCleaner.CONSTANTS
+local savedLimit = RC.REWARD_OBSERVE_LIMIT
+RC.REWARD_OBSERVE_LIMIT = 1
+local tRot = nowMs
+RW.observe(-4801, 1, tRot)
+RW.observe(-4802, 1, tRot)  -- 輪替：-4801、-4802 進舊代
+RW.observe(-4801, 1, tRot + 60000)
+RW.observe(-4802, 2, tRot + 60000)
+RC.REWARD_OBSERVE_LIMIT = savedLimit
+check(RW.matured(-4801, 1, tRot + 30 * 60000) == true, "輪替後同一格：沿用舊代的落地時間")
+check(RW.matured(-4802, 2, tRot + 30 * 60000) == false, "輪替後換了格：重新計時")
+
+-- ⑦ 保護清單裡的物品不計件（只算安全地板物品）
+sv.ProtectList = "Reward.Kept"
+local h = dropped("Reward.Kept")
+advanceMin(31)
+del(p2, { h })
+sv.ProtectList = savedSv.ProtectList
+check(not onFloor(h) and #credits == 3, "保護清單物品手動刪除照刪、不發")
+
+-- ⑧ 換日重置；時鐘倒退不重置
+econ.day = "20261214"
+local j = dropped()
+advanceMin(31)
+del(player, { j })
+check(#credits == 4 and credits[4].account == "tester" and used("tester") == 1 and credits[4].requestId:find("clean:20261214:", 1, true) == 1,
+    "換日後 tester 的額度重算")
+econ.day = "20261213"
+local k = dropped()
+advanceMin(31)
+del(player, { k })
+check(not onFloor(k) and #credits == 4 and ledger().day == "20261214" and used("tester") == 1,
+    "獎勵日倒退：照刪、停發、帳本不動（不拿新一天的額度發舊的一天）")
+econ.day = "20261214"
+
+-- ⑨ 重啟：帳本在 Global ModData 留著、觀測表清空
+local l = dropped()
+local pre = {}
+for i = 1, 5 do pre[i] = dropped() end
+loaded["MinidoracatCleaner_Rewards"] = nil
+require "MinidoracatCleaner_Rewards"
+advanceMin(31)
+local before9 = #credits
+del(player, { l })
+check(not onFloor(l) and #credits == before9, "重啟前落地的物品：重啟後沒有紀錄，照刪、不發")
+local post = {}
+for i = 1, 5 do post[i] = dropped() end
+advanceMin(31)
+del(player, post)
+check(#credits == before9 + 1 and credits[#credits].amount == 4 and used("tester") == 5,
+    "重啟後帳本還在：tester 已領 1，一批 5 件只再發 4（實際 " .. tostring(credits[#credits].amount) .. "）")
+del(player, pre)
+check(#credits == before9 + 1, "重啟後第一批 requestId 序號延續（沒有回到 1）且達上限不再發")
+check(credits[#credits].requestId ~= credits[4].requestId, "重啟後 requestId 不和重啟前重複")
+
+-- ⑩ Economy 明確拒絕：退額度、冷卻這個帳戶；冷卻過後恢復
+econ.reply = function() return { ok = false, error = "account_frozen" } end
+local m, n, o = dropped(), dropped(), dropped()
+advanceMin(31)
+local n0 = #credits
+del(p2, { m })
+check(#credits == n0 + 1 and used("other") == 0, "Economy 拒絕（帳戶凍結）：退回額度")
+econ.reply = nil
+del(p2, { n })
+check(not onFloor(n) and #credits == n0 + 1, "帳戶冷卻中：照刪、不再呼叫 Economy")
+advanceMin(10)
+del(p2, { o })
+check(#credits == n0 + 2 and used("other") == 1, "冷卻過後恢復入帳")
+
+-- ⑪ 拋錯、回傳重複：錢可能已入帳，額度不退
+econ.reply = function() error("boom") end
+local q, q2 = dropped(), dropped()
+advanceMin(31)
+del(p2, { q })
+check(used("other") == 2 and (lastLog("[reward]") or ""):find("result=error", 1, true) ~= nil
+    and (lastLog("[reward_error]") or ""):find("where=credit error=", 1, true) ~= nil,
+    "credit 拋錯：額度不退、紀錄 result=error、reward_error 帶錯誤內容，結算本身不拋錯")
+econ.reply = nil
+local nq = #credits
+local p4 = setmetatable({ _account = "fourth", getUsername = function() return "fourth" end,
+    getOnlineID = function() return 51 end }, { __index = player })
+del(p4, { q2 })
+check(#credits == nq, "credit 拋錯後全服冷卻：別的帳戶這一分鐘也不呼叫 Economy")
+econ.reply = function() return { ok = true, duplicate = true } end
+local r = dropped()
+advanceMin(31)
+del(p2, { r })
+check(used("other") == 3 and (lastLog("[reward]") or ""):find("result=duplicate", 1, true) ~= nil,
+    "回傳 duplicate（沒有新入帳）：額度不退、紀錄 result=duplicate")
+econ.reply = nil
+
+-- ⑫ 查不到帳戶、來源額度用完、每日上限 0：都照刪、不發
+local p3 = setmetatable({ _account = nil, getOnlineID = function() return 49 end,
+    getUsername = function() return "nobody" end }, { __index = player })
+local s1 = dropped()
+advanceMin(31)
+local n12 = #credits
+del(p3, { s1 })
+check(not onFloor(s1) and #credits == n12, "Economy 查不到帳戶（分割畫面座位、幻影）：照刪、不發")
+econ.day = "20261215"
+econ.mintCap = econ.minted
+local s2, s3 = dropped(), dropped()
+advanceMin(31)
+local skips = countLogEvent("reward_skip")
+del(player, { s2 })
+del(player, { s3 })
+check(#credits == n12 and countLogEvent("reward_skip") == skips + 1,
+    "來源今日額度用完：不呼叫 Economy，reward_skip 一天只寫一次")
+econ.mintCap = 1000
+sv.RewardDailyCap = 0
+local s4 = dropped()
+advanceMin(31)
+del(player, { s4 })
+check(not onFloor(s4) and #credits == n12, "每日上限 0＝不發")
+sv.RewardDailyCap = 5
+
+-- ⑬ 結算拋錯不吃掉刪除與稽核行；沒裝 Economy、關閉獎勵時照刪
+MinidoracatEconomy.v1.principalOf = function() error("econ broke") end
+local u = dropped()
+advanceMin(31)
+local manualBefore = countLogEvent("manual_delete")
+local errorBefore = countLogEvent("reward_error")
+del(player, { u })
+check(not onFloor(u) and countLogEvent("manual_delete") == manualBefore + 1 and countLogEvent("reward_error") == errorBefore + 1,
+    "結算拋錯：照刪、manual_delete 照寫、另寫 reward_error")
+MinidoracatEconomy = nil
+local w = dropped()
+advanceMin(31)
+del(player, { w })
+check(not onFloor(w) and #credits == n12, "沒裝 Economy：照刪、不發、不報錯")
+MinidoracatEconomy = makeEconomy()
+sv.RewardEnabled = false
+local x1 = dropped()
+advanceMin(31)
+del(player, { x1 })
+check(not onFloor(x1) and #credits == n12, "關閉獎勵：照刪、不發")
+sv.RewardEnabled = true
+
+-- ⑭ 週期掃描看到的地上物品也會開始計時（從非主背包拖到地上的物品沒有丟棄 hook）
+local y1 = floorItem("Reward.Dragged")
+nowMs = nowMs + 61000
+runTicks(600)
+advanceMin(31)
+del(player, { y1 })
+check(#credits == n12 + 1 and credits[#credits].amount == 1, "週期掃描看到的物品滿門檻也發")
+
+-- ⑮ 結算回報 rewardResult：只回刪除的人、一批一則，先講實領；沒領到要帶原因與未滿門檻件數
+local function sentOf(command)
+    local out = {}
+    for _, s in ipairs(sentCommands) do
+        if s.command == command then out[#out + 1] = s end
+    end
+    return out
+end
+local function lastSentOf(command)
+    local list = sentOf(command)
+    return list[#list]
+end
+local r0 = #sentOf("rewardResult")
+local z1, z2 = dropped(), dropped()
+advanceMin(31)
+local z3 = dropped()
+del(p2, { z1, z2, z3 })
+local res = lastSentOf("rewardResult")
+check(#sentOf("rewardResult") == r0 + 1 and res.player == p2, "一批只回一則 rewardResult，只送刪除的人")
+check(res.args.removed == 3 and res.args.qualified == 2 and res.args.unmatured == 1 and res.args.granted == 2
+    and res.args.used == 2 and res.args.cap == 5,
+    "rewardResult 帶實領、合格、未滿門檻件數與今日額度（實際 removed=" .. tostring(res.args.removed)
+        .. " qualified=" .. tostring(res.args.qualified) .. " unmatured=" .. tostring(res.args.unmatured)
+        .. " granted=" .. tostring(res.args.granted) .. "）")
+sv.ProtectList = "Reward.Kept"
+local z4 = dropped("Reward.Kept")
+advanceMin(31)
+del(p2, { z4 })
+sv.ProtectList = savedSv.ProtectList
+res = lastSentOf("rewardResult")
+check(res.args.qualified == 0 and res.args.unmatured == 0 and res.args.granted == 0 and res.args.reason == "none",
+    "不合格（保護清單）：qualified 與 unmatured 都是 0，客戶端講「不計入」")
+econ.reply = function() return { ok = false, error = "account_frozen" } end
+local z5, z5a = dropped(), dropped()
+advanceMin(31)
+del(p2, { z5 })
+econ.reply = nil
+res = lastSentOf("rewardResult")
+check(res.args.reason == "rejected" and res.args.error == "account_frozen", "Economy 拒絕帶帳戶層錯誤碼")
+advanceMin(5)
+local n5a = #credits
+del(p2, { z5a })
+res = lastSentOf("rewardResult")
+check(#credits == n5a and res.args.reason == "rejected" and res.args.error == "account_frozen",
+    "帳戶冷卻中沿用原本的錯誤碼（玩家看到同一句，不是全服暫停）")
+econ.reply = function() return { ok = false, error = "invalid_args" } end
+advanceMin(11)
+local z5b = dropped()
+advanceMin(31)
+del(p2, { z5b })
+econ.reply = nil
+check(lastSentOf("rewardResult").args.error == nil, "非帳戶層錯誤（invalid_args）不回錯誤碼")
+advanceMin(2)
+r0 = #sentOf("rewardResult")
+local z6 = dropped()
+advanceMin(31)
+sq.transmitRemoveItemFromSquare = function() return -1 end
+del(p2, { z6 })
+sq.transmitRemoveItemFromSquare = realTransmit
+check(#sentOf("rewardResult") == r0, "沒有確實移除的地上物品：不回 rewardResult")
+MinidoracatEconomy = nil
+local z7 = dropped()
+advanceMin(31)
+del(p2, { z7 })
+MinidoracatEconomy = makeEconomy()
+check(#sentOf("rewardResult") == r0, "沒裝 Economy：不回 rewardResult（玩家無事可做）")
+
+-- ⑯ 進服查詢 rewardStatusQuery：玩家拿自己的額度；有沙盒權限的人另拿設定問題碼
+local savedCapability = Capability
+Capability = { SandboxOptions = "SandboxOptions" }
+local function query(p, command, args)
+    nowMs = nowMs + 6000
+    for _, fn in ipairs(clientCommandHandlers) do
+        fn("MinidoracatCleaner", command, p, args or {})
+    end
+end
+local notAdmin = function() return { hasCapability = function() return false end } end
+local admin = setmetatable({ _account = "boss", getUsername = function() return "boss" end,
+    getOnlineID = function() return 50 end,
+    getRole = function() return { hasCapability = function(_, cap) return cap == Capability.SandboxOptions end } end },
+    { __index = player })
+p2.getRole, p3.getRole = notAdmin, notAdmin
+MinidoracatEconomy.v1.rewardDay = function() return econ.day, nowMs + 3600000 end
+query(p2, "rewardStatusQuery")
+local st = lastSentOf("rewardStatus")
+check(st and st.player == p2 and st.args.state == "ok" and st.args.used == used("other") and st.args.cap == 5
+    and st.args.perItem == 1 and st.args.floorMinutes == 30 and st.args.resetInSec == 3600 and st.args.issues == nil,
+    "一般玩家：回自己的今日額度與重設秒數，不帶設定問題")
+ledger().used.other = 5
+query(p2, "rewardStatusQuery")
+check(lastSentOf("rewardStatus").args.state == "cap_reached", "達個人上限：state=cap_reached")
+econ.mintCap = 0
+query(admin, "rewardStatusQuery")
+st = lastSentOf("rewardStatus")
+check(st.player == admin and st.args.state == "paused" and st.args.issues and st.args.issues[1] == "source_zero",
+    "來源額度 0：玩家看到 paused；服主另收 source_zero")
+query(p3, "rewardStatusQuery")
+check(lastSentOf("rewardStatus").args.state == "no_account", "查不到帳戶優先於來源暫停：講帳戶問題")
+econ.enabled = false
+query(admin, "rewardStatusQuery")
+check(lastSentOf("rewardStatus").args.issues[1] == "source_disabled", "來源關閉：服主收 source_disabled")
+econ.enabled, econ.mintCap = true, 1000
+local nStatus = #sentOf("rewardStatus")
+query(admin, "rewardStatusQuery")
+check(#sentOf("rewardStatus") == nStatus + 1 and lastSentOf("rewardStatus").args.issues == nil,
+    "設定正常：服主不收問題碼")
+query(p3, "rewardStatusQuery")
+check(lastSentOf("rewardStatus").args.state == "no_account" and lastSentOf("rewardStatus").args.used == 0,
+    "查不到帳戶：state=no_account，不帶別人的額度")
+nStatus = #sentOf("rewardStatus")
+MinidoracatEconomy = nil
+query(p2, "rewardStatusQuery")
+check(#sentOf("rewardStatus") == nStatus, "沒裝 Economy：一般玩家不收任何狀態")
+query(admin, "rewardStatusQuery")
+check(#sentOf("rewardStatus") == nStatus + 1 and lastSentOf("rewardStatus").args.issues[1] == "no_economy"
+    and lastSentOf("rewardStatus").args.state == nil, "沒裝 Economy：服主只收 no_economy")
+MinidoracatEconomy = makeEconomy()
+sv.RewardEnabled = false
+nStatus = #sentOf("rewardStatus")
+query(admin, "rewardStatusQuery")
+sv.RewardEnabled = true
+check(#sentOf("rewardStatus") == nStatus, "關閉獎勵：誰都不回")
+nStatus = #sentOf("rewardStatus")
+for _, fn in ipairs(clientCommandHandlers) do fn("MinidoracatCleaner", "rewardStatusQuery", p2, {}) end
+for _, fn in ipairs(clientCommandHandlers) do fn("MinidoracatCleaner", "rewardStatusQuery", p2, {}) end
+check(#sentOf("rewardStatus") == nStatus + 1, "狀態查詢有節流：同一人連送兩次只回一次")
+
+-- ⑰ 右鍵預查 rewardPeek：只查觀測表；件數超過一次刪除上限整批拒
+local pk1, pk2 = dropped(), dropped()
+advanceMin(31)
+local pk3 = dropped()
+advanceMin(5)
+local pk4 = dropped()
+advanceMin(5)
+local function posOf(item) return MinidoracatCleaner.packSquarePos(worldObjOf(item):getSquare()) end
+query(p2, "rewardPeek", { token = 7, ids = { pk1:getID(), pk2:getID(), pk4:getID(), pk3:getID(), -77 },
+    pos = { posOf(pk1), posOf(pk2) + 1, posOf(pk4), posOf(pk3), 5 } })
+local pv = lastSentOf("rewardPeek")
+check(pv and pv.player == p2 and pv.args.token == 7 and #pv.args.ok == 1 and pv.args.ok[1] == pk1:getID(),
+    "預查：只有在原格子躺滿門檻的回合格（換了格、查無紀錄都不算）")
+check(pv.args.waitMin == 20, "預查：沒合格的最快幾分鐘（實際 " .. tostring(pv.args.waitMin) .. "）")
+local many, manyPos = {}, {}
+for i = 1, MinidoracatCleaner.CONSTANTS.MANUAL_DELETE_LIMIT + 1 do many[i] = i; manyPos[i] = 1 end
+local nPeek = #sentOf("rewardPeek")
+query(p2, "rewardPeek", { token = 8, ids = many, pos = manyPos })
+check(#sentOf("rewardPeek") == nPeek, "預查超過一次刪除上限：整批不回")
+many[#many] = nil
+query(p2, "rewardPeek", { token = 9, ids = many, pos = manyPos })
+check(#sentOf("rewardPeek") == nPeek + 1, "預查剛好上限：照回")
+do
+    -- 離玩家超過 UI_REFRESH_RADIUS 的格子一律查無：不能拿一件物品 ID 配遠處格子找它在哪
+    local far = MinidoracatCleaner.packSquarePos({ getX = function() return 100 + 9 end,
+        getY = function() return 100 end, getZ = function() return 0 end })
+    local nearPos = posOf(pk1)
+    MinidoracatCleaner.Rewards.observe(pk1:getID(), far, nowMs - 40 * 60000)
+    MinidoracatCleaner.Rewards.observe(pk2:getID(), nearPos, nowMs - 40 * 60000)
+    query(p2, "rewardPeek", { token = 10, ids = { pk1:getID(), pk2:getID() }, pos = { far, nearPos } })
+    local pf = lastSentOf("rewardPeek")
+    check(pf.args.token == 10 and #pf.args.ok == 1, "預查：遠處的格子不算合格，玩家附近的照算（實際 "
+        .. tostring(#pf.args.ok) .. "）")
+end
+
+-- ⑱ 審查補強：暫停條件、冷卻分類、門檻 0、每件多枚、未合格時講今天發不了的原因
+do
+    econ.day = "20261220"
+    econ.reply = nil
+    advanceMin(15)
+    -- 手動刪除關閉、倖存幣停用：狀態講暫停；倖存幣停用時服主另收 currency_off，結算不呼叫 Economy
+    local savedManual = sv.AllowManualDelete
+    sv.AllowManualDelete = false
+    query(p2, "rewardStatusQuery")
+    sv.AllowManualDelete = savedManual
+    check(lastSentOf("rewardStatus").args.state == "paused", "手動刪除關閉：狀態是 paused")
+    econ.currencyOn = false
+    query(admin, "rewardStatusQuery")
+    local sc = lastSentOf("rewardStatus")
+    check(sc.args.state == "paused" and sc.args.issues and sc.args.issues[1] == "currency_off",
+        "倖存幣停用：狀態 paused，服主收 currency_off")
+    local cf = dropped()
+    advanceMin(31)
+    local ncf = #credits
+    del(p2, { cf })
+    check(#credits == ncf and lastSentOf("rewardResult").args.reason == "source_off", "倖存幣停用：照刪、不呼叫 Economy")
+    econ.currencyOn = nil
+
+    -- 帳本的日子比 Economy 的獎勵日新：狀態講暫停
+    econ.day = "20261219"
+    query(p2, "rewardStatusQuery")
+    check(lastSentOf("rewardStatus").args.state == "paused", "獎勵日倒退：狀態是 paused")
+    query(admin, "rewardStatusQuery")
+    local db = lastSentOf("rewardStatus").args.issues
+    check(db and db[1] == "day_behind", "獎勵日倒退：服主收 day_behind（實際 " .. tostring(db and db[1]) .. "）")
+    econ.day = "20261221"
+
+    -- 來源層錯誤全服冷卻；帳戶層以外的其他錯誤只冷卻那個帳戶；rate_limited 不冷卻
+    econ.reply = function() return { ok = false, error = "source_disabled" } end
+    local s1, s2 = dropped(), dropped()
+    advanceMin(31)
+    local ns = #credits
+    del(player, { s1 })
+    econ.reply = nil
+    del(p2, { s2 })
+    check(#credits == ns + 1 and lastSentOf("rewardResult").args.reason == "cooldown",
+        "來源層拒絕（source_disabled）：另一個帳戶也冷卻")
+    advanceMin(2)
+    econ.reply = function() return { ok = false, error = "invalid_args" } end
+    local s3, s4 = dropped(), dropped()
+    advanceMin(31)
+    ns = #credits
+    del(player, { s3 })
+    econ.reply = nil
+    del(p2, { s4 })
+    check(#credits == ns + 2 and credits[#credits].account == "other",
+        "其他拒絕（invalid_args）只冷卻那個帳戶，不連累別人")
+    econ.reply = function() return { ok = false, error = "rate_limited" } end
+    local s5, s6 = dropped(), dropped()
+    advanceMin(31)
+    ns = #credits
+    del(p2, { s5 })
+    econ.reply = nil
+    del(p2, { s6 })
+    check(#credits == ns + 2 and credits[#credits].account == "other", "rate_limited 不冷卻：下一批照常呼叫")
+
+    -- credit 拋錯後的全服冷卻期間，狀態查詢也講暫停；冷卻過後恢復
+    econ.reply = function() error("boom2") end
+    local cz = dropped()
+    advanceMin(31)
+    del(p4, { cz })
+    econ.reply = nil
+    p4.getRole = notAdmin
+    query(p4, "rewardStatusQuery")
+    check(lastSentOf("rewardStatus").args.state == "paused", "credit 拋錯後的冷卻期間：別人的狀態也是 paused")
+    advanceMin(2)
+    query(p4, "rewardStatusQuery")
+    check(lastSentOf("rewardStatus").args.state == "ok", "冷卻過後：狀態回到 ok")
+
+    -- 每件多枚：乘上件數，超過上限截到上限
+    sv.RewardPerItem = 2
+    local m1, m2, m3 = dropped(), dropped(), dropped()
+    advanceMin(31)
+    local usedBefore = used("other")
+    del(p2, { m1 })
+    check(credits[#credits].amount == 2, "每件 2 枚：1 件入帳 2")
+    del(p2, { m2, m3 })
+    check(credits[#credits].amount == 5 - usedBefore - 2 and used("other") == 5,
+        "每件 2 枚、2 件但只剩額度：截到上限（實際 " .. tostring(credits[#credits].amount) .. "）")
+    sv.RewardPerItem = 1
+
+    -- 一件都不合格、但今天已達上限：rewardResult 講上限，不講「還沒躺滿」
+    local u1 = dropped()
+    advanceMin(1)
+    del(p2, { u1 })
+    local ru = lastSentOf("rewardResult").args
+    check(ru.qualified == 0 and ru.unmatured == 1 and ru.reason == "cap_reached" and ru.cap == 5,
+        "未滿門檻但已達上限：原因是 cap_reached（實際 " .. tostring(ru.reason) .. "）")
+
+    -- 門檻 0：不看落地時間（沒有落地紀錄也發）
+    sv.RewardFloorMinutes = 0
+    local f0 = floorItem()
+    local nf = #credits
+    del(player, { f0 })
+    sv.RewardFloorMinutes = 30
+    check(#credits == nf + 1 and credits[#credits].account == "tester", "門檻 0：沒有落地紀錄的安全地上物品也發")
+
+    -- 執行中才打開獎勵（Economy 還沒有這個來源）：狀態查詢就會登記，服主馬上看得到來源列
+    loaded["MinidoracatCleaner_Rewards"] = nil
+    require "MinidoracatCleaner_Rewards"
+    econ.registered = 0
+    query(p4, "rewardStatusQuery")
+    check(econ.registered == 1 and lastSentOf("rewardStatus").args.state == "ok",
+        "狀態查詢登記來源：開機後才打開獎勵也不會一直卡在暫停")
+    -- 狀態查詢是唯讀的：沒有帳本時不建帳本（ModData.get，不是 getOrCreate）
+    local savedLedger = store.MinidoracatCleanerRewards
+    store.MinidoracatCleanerRewards = nil
+    query(p4, "rewardStatusQuery")
+    check(store.MinidoracatCleanerRewards == nil and lastSentOf("rewardStatus").args.used == 0,
+        "沒有帳本時狀態查詢不建帳本，額度回 0")
+    store.MinidoracatCleanerRewards = savedLedger
+
+    -- 觀測表一個門檻內就又滿：不再輪替（會把還沒躺滿的全部丟掉），新的這件不記，寫一行提醒
+    local RW2 = MinidoracatCleaner.Rewards
+    local savedLimit2 = RC.REWARD_OBSERVE_LIMIT
+    RC.REWARD_OBSERVE_LIMIT = 1
+    local t1 = nowMs
+    RW2.observe(-4901, 1, t1)
+    RW2.observe(-4902, 1, t1)          -- 第一次輪替
+    RW2.observe(-4903, 1, t1 + 60000)  -- 一分鐘後又滿：不輪替
+    RC.REWARD_OBSERVE_LIMIT = savedLimit2
+    check(RW2.matured(-4902, 1, t1 + 31 * 60000) == true and RW2.matured(-4901, 1, t1 + 31 * 60000) == true,
+        "觀測表太快又滿：已記的不被輪替丟掉")
+    check(RW2.matured(-4903, 1, t1 + 31 * 60000) == false and lastLog("[reward_observe_full]") ~= nil,
+        "觀測表太快又滿：新的不記，寫 reward_observe_full")
+    RC.REWARD_OBSERVE_LIMIT = 1
+    RW2.observe(-4901, 2, t1 + 2 * 60000)  -- 表滿時換格
+    RW2.observe(-4901, 1, t1 + 3 * 60000)  -- 搬回原格
+    RC.REWARD_OBSERVE_LIMIT = savedLimit2
+    check(RW2.matured(-4901, 1, t1 + 31 * 60000) == false,
+        "觀測表滿時換了格：舊紀錄作廢，搬回原格不沿用搬走前的落地時間")
+end
+Capability = savedCapability
+p2.getRole = nil
+
+for name, value in pairs(savedSv) do sv[name] = value end
+sq.transmitRemoveItemFromSquare = savedTransmit
+sq2.transmitRemoveItemFromSquare = savedTransmit
+player._account = nil
+MinidoracatEconomy = savedEconomy
+ModData = savedModData
+isClient, isServer = savedIsClient, savedIsServer
+onlineRoster = savedRoster
+end)()
+
+-- ===== 情境四十九：清理獎勵的客戶端介面（2026-12-13 介面裁定）=====
+;(function()
+print("情境四十九：清理獎勵介面（進服介紹一次、刪除提示的規則／額度／預查、合格物品亮綠框、結算通知與同原因節流、服主捷徑）")
+local U = MinidoracatCleaner.RewardUI
+local Skin = MinidoracatCleanerSkin
+local sv = SandboxVars.MinidoracatCleanerFor42
+local saved = { isClient = isClient, getText = getText, sendClientCommand = sendClientCommand, ISToolTip = ISToolTip,
+    getPlayer = getPlayer, getSpecificPlayer = getSpecificPlayer, MinidoracatEconomy = MinidoracatEconomy,
+    notify = Skin.notify, RewardEnabled = sv.RewardEnabled, ProtectList = sv.ProtectList }
+isClient = function() return true end
+sv.RewardEnabled = true
+getText = function(key, ...) return key .. ":" .. table.concat({ ... }, "|") end
+local sent, toasts = {}, {}
+sendClientCommand = function(p, _, command, args) sent[#sent + 1] = { player = p, command = command, args = args } end
+Skin.notify = function(_, message, kind) toasts[#toasts + 1] = { text = message, kind = kind } end
+local tipRenders = 0
+ISToolTip = { new = function()
+    return { initialise = function() end, setVisible = function() end, description = "" }
+end, render = function() tipRenders = tipRenders + 1 end }
+getPlayer = function() return player end
+getSpecificPlayer = function() return player end
+local function has(text, needle) return text ~= nil and text:find(needle, 1, true) ~= nil end
+local function lastToast() return toasts[#toasts] end
+local function countSent(command)
+    local n = 0
+    for _, s in ipairs(sent) do if s.command == command then n = n + 1 end end
+    return n
+end
+
+local function square(x)
+    return { getX = function() return x end, getY = function() return 7 end, getZ = function() return 0 end }
+end
+local function floorThing(fullType, x)
+    local item = makeItem(fullType or "Base.Junk")
+    local wo = { lit = false }
+    local sqr = square(x)
+    function wo:getSquare() return sqr end
+    function wo:isIgnoreRemoveSandbox() return false end
+    function wo:setHighlighted(_, on) self.lit = on end
+    function wo:setHighlightColor(_, r, g, b) self.color = { r, g, b } end
+    function wo:setOutlineHighlightCol() end
+    item.getWorldItem = function() return wo end
+    return item, wo
+end
+local function menuOption()
+    return {}
+end
+
+-- ① 進服狀態：每次連線只跳一次介紹，用金框
+U.onStatus({ state = "ok", perItem = 1, cap = 30, used = 12, floorMinutes = 30, resetInSec = 3600 })
+check(#toasts == 1 and has(toasts[1].text, "IGUI_MinidoracatCleaner_RewardIntro") and toasts[1].kind == "reward",
+    "進服有額度：跳一次清理獎勵介紹（金框）")
+U.onStatus({ state = "ok", perItem = 1, cap = 30, used = 12, floorMinutes = 30, resetInSec = 3600 })
+check(#toasts == 1, "同一次連線再收到狀態：不再跳介紹")
+
+-- ② 刪除提示：規則、預查中、今日額度；只送安全地板物品的預查（保護清單、非地上不送）
+sv.ProtectList = "Base.Kept"
+local a, woA = floorThing("Base.Junk", 1)
+local b, woB = floorThing("Base.Junk", 2)
+local kept, woK = floorThing("Base.Kept", 3)
+local inBag = makeItem("Base.Junk")
+inBag.getWorldItem = function() return nil end
+nowMs = nowMs + 1000
+local opt = menuOption()
+U.decorateDeleteOption(opt, 0, { a, b, kept, inBag })
+local peek = sent[#sent]
+check(peek and peek.command == "rewardPeek" and #peek.args.ids == 2 and peek.args.ids[1] == a:getID()
+    and peek.args.pos[2] == MinidoracatCleaner.packSquarePos(woB:getSquare()),
+    "預查只送安全地板物品的 ID 與目前格子")
+local desc = opt.toolTip and opt.toolTip.description
+check(has(desc, "IGUI_MinidoracatCleaner_RewardRule:1|30") and has(desc, "IGUI_MinidoracatCleaner_RewardRuleFloor:30")
+    and has(desc, "IGUI_MinidoracatCleaner_RewardPeekPending") and has(desc, "IGUI_MinidoracatCleaner_RewardQuota:18|30"),
+    "提示寫規則、門檻、預查中與剩餘額度（實際 " .. tostring(desc) .. "）")
+
+-- ③ 預查回覆：對不上 token 不理；對上了寫件數與最快幾分鐘，滑到選項上合格的亮綠框
+U.onPeek({ token = peek.args.token + 1, ok = { a:getID() } })
+check(has(opt.toolTip.description, "RewardPeekPending"), "token 對不上的預查回覆不採用")
+U.onPeek({ token = peek.args.token, ok = { a:getID(), kept:getID() }, waitMin = 5 })
+desc = opt.toolTip.description
+check(has(desc, "IGUI_MinidoracatCleaner_RewardPeek:3|1") and has(desc, "IGUI_MinidoracatCleaner_RewardPeekWait:5")
+    and not has(desc, "RewardPeekPending"),
+    "預查結果：地上 3 件中 1 件會計入（沒送查的物品不算），最快 5 分鐘（實際 " .. tostring(desc) .. "）")
+opt.onHighlight(opt, {}, true, opt.onHighlightParams[1])
+check(woA.lit == true and woA.color and woA.color[2] == 1 and woA.color[1] < 1 and not woB.lit and not woK.lit,
+    "滑到刪除選項：只有合格的物品亮綠框")
+opt.onHighlight(opt, {}, false, opt.onHighlightParams[1])
+check(woA.lit == false, "離開選項或選單關閉：外框熄滅")
+
+-- ④ 選項亮著時預查才回來：馬上亮；900ms 內再開選單不再送預查
+nowMs = nowMs + 1000
+local opt2 = menuOption()
+local nSent = #sent
+U.decorateDeleteOption(opt2, 0, { a, b })
+opt2.onHighlight(opt2, {}, true, opt2.onHighlightParams[1])
+U.onPeek({ token = sent[#sent].args.token, ok = { b:getID() } })
+check(#sent == nSent + 1 and woB.lit == true, "預查晚到但選項亮著：合格的立刻亮框")
+opt2.onHighlight(opt2, {}, false, opt2.onHighlightParams[1])
+local opt3 = menuOption()
+U.decorateDeleteOption(opt3, 0, { a })
+check(#sent == nSent + 1 and not has(opt3.toolTip.description, "RewardPeek"),
+    "900ms 內再開選單：不送預查、提示不寫預查行")
+
+-- ⑤ 結算通知：先講實領；沒領到講原因，同一原因 30 秒內只講一次
+local n0 = #toasts
+U.onResult({ removed = 3, qualified = 2, unmatured = 1, granted = 2, used = 14, cap = 30 })
+check(#toasts == n0 + 1 and has(lastToast().text, "IGUI_MinidoracatCleaner_RewardGotPartial:2|3|2|16")
+    and lastToast().kind == "reward", "有入帳：講實領、合格件數與剩餘額度（金框）")
+U.onResult({ removed = 3, qualified = 0, unmatured = 3, granted = 0, reason = "none" })
+check(has(lastToast().text, "IGUI_MinidoracatCleaner_RewardNoneUnmatured:3|30"), "沒領到：講還沒滿 30 分鐘")
+local n1 = #toasts
+nowMs = nowMs + 10000
+U.onResult({ removed = 1, qualified = 0, unmatured = 1, granted = 0, reason = "none" })
+check(#toasts == n1, "同一原因 30 秒內不再提醒")
+nowMs = nowMs + 21000
+U.onResult({ removed = 1, qualified = 0, unmatured = 1, granted = 0, reason = "none" })
+check(#toasts == n1 + 1, "超過 30 秒：再提醒一次")
+U.onResult({ removed = 1, qualified = 1, granted = 0, reason = "rejected", error = "account_frozen", used = 14, cap = 30 })
+check(has(lastToast().text, "IGUI_MinidoracatCleaner_RewardNoneFrozen"), "帳戶凍結：講凍結")
+U.onResult({ removed = 1, qualified = 0, unmatured = 0, granted = 0, reason = "none" })
+check(has(lastToast().text, "IGUI_MinidoracatCleaner_RewardNoneIneligible:1"), "不合格的物品：講不計入")
+
+-- ⑥ 刪到上限：提示改講上限與重設時間，不再送預查
+U.onResult({ removed = 16, qualified = 16, granted = 16, used = 30, cap = 30 })
+nowMs = nowMs + 1000
+nSent = countSent("rewardPeek")
+local opt4 = menuOption()
+U.decorateDeleteOption(opt4, 0, { a })
+check(countSent("rewardPeek") == nSent and has(opt4.toolTip.description, "IGUI_MinidoracatCleaner_RewardQuotaFullReset:30|"),
+    "達上限：不送預查，提示寫上限與約多久後重設")
+nowMs = nowMs + 3600 * 1000
+local nStatusQ = countSent("rewardStatusQuery")
+local opt5 = menuOption()
+U.decorateDeleteOption(opt5, 0, { a })
+check(has(opt5.toolTip.description, "IGUI_MinidoracatCleaner_RewardQuota:30|30") and countSent("rewardPeek") == nSent + 1,
+    "過了重設時間：額度回滿、恢復預查")
+check(countSent("rewardStatusQuery") == nStatusQ + 1, "過了重設時間：向伺服器重查新一天的狀態")
+
+-- ⑦ 服主：設定問題一則紅色提醒；來源額度 0 才有管理台捷徑，打不開要說
+local opened = {}
+MinidoracatEconomy = { v1 = { Client = { CAPABILITIES = { adminSources = true },
+    openAdminSources = function(modId) opened[#opened + 1] = modId; return false, "forbidden" end } } }
+local menu = { options = {} }
+function menu:addOption(label, target, fn, p1) local o = { label = label, target = target, fn = fn, p1 = p1 }
+    self.options[#self.options + 1] = o; return o end
+U.addAdminShortcut(menu, 0)
+check(#menu.options == 0, "沒有設定問題：不加管理台捷徑")
+U.onStatus({ state = "paused", perItem = 1, cap = 30, used = 0, floorMinutes = 30, issues = { "source_zero", "bogus" } })
+check(has(lastToast().text, "IGUI_MinidoracatCleaner_RewardSetupIssue:IGUI_MinidoracatCleaner_RewardIssue_source_zero:")
+    and not has(lastToast().text, "bogus") and lastToast().kind == "error", "服主收到設定問題的紅色提醒（不認得的碼不顯示）")
+U.addAdminShortcut(menu, 0)
+check(#menu.options == 1 and menu.options[1].label:find("RewardOpenSources", 1, true), "來源額度 0：加管理台捷徑")
+menu.options[1].fn(menu.options[1].target, menu.options[1].p1)
+check(opened[1] == "MinidoracatCleanerFor42" and has(lastToast().text, "RewardOpenSourcesFailed"),
+    "捷徑開 Cleaner 的來源頁；沒有權限時提示打不開")
+MinidoracatEconomy.v1.Client.openAdminSources = function() return false, "unavailable" end
+menu.options[1].fn(menu.options[1].target, menu.options[1].p1)
+check(has(lastToast().text, "RewardOpenSourcesUnavailable"), "管理台還沒載好：講現在打不開，不說沒權限")
+local nIssueToast = #toasts
+U.onStatus({ state = "paused", perItem = 1, cap = 30, used = 0, floorMinutes = 30, issues = { "source_zero" } })
+check(#toasts == nIssueToast, "重查帶回同一批設定問題：不再跳提醒")
+local seatMenu = { options = {}, addOption = menu.addOption }
+U.addAdminShortcut(seatMenu, 1)
+check(#seatMenu.options == 0, "分割畫面副座位：不加管理台捷徑")
+
+-- ⑦b 接線：右鍵選單的刪除選項真的掛上提示；客戶端的伺服器指令分派認得三則回覆
+local savedPane, savedTexture = ISInventoryPane, getTexture
+ISInventoryPane = { getActualItems = function(items) return items end }
+getTexture = function() return nil end
+local ctx = { options = {} }
+function ctx:addOption(label, target, fn, p1) local o = { label = label, target = target, fn = fn, p1 = p1 }
+    self.options[#self.options + 1] = o; return o end
+nowMs = nowMs + 1000
+a.getDisplayName = function() return "Junk" end
+INVENTORY_MENU_HANDLERS[1](0, ctx, { a })
+check(ctx.options[1] and ctx.options[1].toolTip ~= nil and #ctx.options == 2,
+    "右鍵選單：刪除選項掛上獎勵提示；服主有設定問題時多一列捷徑")
+ISInventoryPane, getTexture = savedPane, savedTexture
+local nToast = #toasts
+for _, fn in ipairs(SERVER_COMMAND_HANDLERS) do
+    fn("MinidoracatCleaner", "rewardResult", { removed = 1, qualified = 1, granted = 1, used = 1, cap = 30 })
+end
+check(#toasts == nToast + 1 and has(lastToast().text, "IGUI_MinidoracatCleaner_RewardGot:1|29"),
+    "客戶端收到 rewardResult 會顯示結算通知")
+
+-- ⑦c 審查補強：狀態重查、每幀補回綠框、預查逾時、副座位、門檻 0、先講今天發不了的原因
+do
+    -- 狀態不是 ok：開選單就重查，10 秒內不重送
+    nowMs = nowMs + 11000
+    U.onStatus({ state = "paused", perItem = 1, cap = 30, used = 0, floorMinutes = 30 })
+    local q0 = countSent("rewardStatusQuery")
+    U.decorateDeleteOption(menuOption(), 0, { a })
+    U.decorateDeleteOption(menuOption(), 0, { a })
+    check(countSent("rewardStatusQuery") == q0 + 1, "狀態暫停時開選單：重查一次，10 秒內不重送")
+    -- 結算和狀態對不上（暫停中卻入帳）：重查
+    nowMs = nowMs + 11000
+    U.onResult({ removed = 1, qualified = 1, granted = 1, used = 1, cap = 30 })
+    check(countSent("rewardStatusQuery") == q0 + 2, "暫停中卻入帳：重查狀態")
+    nowMs = nowMs + 11000
+    U.onStatus({ state = "ok", perItem = 1, cap = 30, used = 1, floorMinutes = 30 })
+    local q1 = countSent("rewardStatusQuery")
+    U.decorateDeleteOption(menuOption(), 0, { a })
+    check(countSent("rewardStatusQuery") == q1, "狀態正常、沒有設定問題：開選單不重查")
+    U.onResult({ removed = 1, qualified = 1, granted = 0, reason = "source_off", used = 1, cap = 30 })
+    check(countSent("rewardStatusQuery") == q1 + 1, "照常卻被擋（來源暫停）：重查狀態")
+
+    -- 選項亮著時原版物品欄每幀把框蓋回原版色：提示每幀畫的時候補回綠框
+    nowMs = nowMs + 1000
+    local o = menuOption()
+    U.decorateDeleteOption(o, 0, { a })
+    U.onPeek({ token = sent[#sent].args.token, ok = { a:getID() }, waitMin = 0 })
+    o.onHighlight(o, {}, true, o.onHighlightParams[1])
+    woA.color = { 1, 1, 1 }
+    local r0 = tipRenders
+    o.toolTip:render()
+    check(tipRenders == r0 + 1 and woA.lit and woA.color[1] < 1 and woA.color[2] == 1,
+        "原版下一幀蓋回原色：提示畫的時候補回綠框（也照畫原版提示）")
+    o.onHighlight(o, {}, false, o.onHighlightParams[1])
+    woA.color = { 1, 1, 1 }
+    o.toolTip:render()
+    check(woA.color[1] == 1, "選項熄滅後：不再補框")
+
+    -- 預查等不到（伺服器節流丟掉）：3 秒後拿掉「查詢中」
+    nowMs = nowMs + 1000
+    local ot = menuOption()
+    U.decorateDeleteOption(ot, 0, { a })
+    nowMs = nowMs + 2000
+    ot.toolTip:render()
+    check(has(ot.toolTip.description, "RewardPeekPending"), "預查 2 秒還沒回：照寫查詢中")
+    nowMs = nowMs + 1000
+    ot.toolTip:render()
+    check(not has(ot.toolTip.description, "RewardPeekPending"), "預查 3 秒還沒回：拿掉查詢中那一行")
+
+    -- 分割畫面副座位：不借主座額度，不送預查，講帳戶問題
+    nowMs = nowMs + 1000
+    local nPeek = countSent("rewardPeek")
+    local os2 = menuOption()
+    U.decorateDeleteOption(os2, 1, { a })
+    check(countSent("rewardPeek") == nPeek and has(os2.toolTip.description, "RewardNoAccount")
+        and not has(os2.toolTip.description, "RewardQuota:"), "副座位：不送預查，提示講沒有帳戶")
+
+    -- 門檻 0：不送預查，安全地板物品全部算合格
+    local savedFloor = sv.RewardFloorMinutes
+    sv.RewardFloorMinutes = 0
+    U.onStatus({ state = "ok", perItem = 1, cap = 30, used = 1, floorMinutes = 0 })
+    nowMs = nowMs + 1000
+    local o0 = menuOption()
+    U.decorateDeleteOption(o0, 0, { a, b })
+    check(countSent("rewardPeek") == nPeek and has(o0.toolTip.description, "IGUI_MinidoracatCleaner_RewardPeek:2|2")
+        and not has(o0.toolTip.description, "RewardRuleFloor"), "門檻 0：不送預查，兩件都算合格")
+
+    -- 服主把門檻從 0 改成 30（沙盒值同步到客戶端）：不再走免預查，並重查狀態
+    sv.RewardFloorMinutes = 30
+    nowMs = nowMs + 11000
+    local qf, pf = countSent("rewardStatusQuery"), countSent("rewardPeek")
+    U.decorateDeleteOption(menuOption(), 0, { a })
+    check(countSent("rewardStatusQuery") == qf + 1 and countSent("rewardPeek") == pf + 1,
+        "沙盒門檻和上次回報的不同：重查狀態、改送預查")
+    -- 手上還是門檻 0 卻收到未滿門檻：重查；通知寫沙盒的分鐘數，不寫 0
+    nowMs = nowMs + 31000
+    U.onResult({ removed = 1, qualified = 0, unmatured = 1, granted = 0, reason = "none" })
+    check(countSent("rewardStatusQuery") == qf + 2 and has(lastToast().text, "IGUI_MinidoracatCleaner_RewardNoneUnmatured:1|30"),
+        "門檻 0 卻有未滿門檻的物品：重查，通知寫 30 分鐘")
+    sv.RewardFloorMinutes = savedFloor
+    U.onStatus({ state = "ok", perItem = 1, cap = 30, used = 1, floorMinutes = 30 })
+
+    -- 分割畫面：最後畫的是副座時，重查照樣用座位 0 送（狀態是主座的）
+    local seat1 = { seat = 1 }
+    getPlayer = function() return seat1 end
+    nowMs = nowMs + 11000
+    U.onResult({ removed = 1, qualified = 1, granted = 0, reason = "source_off", used = 1, cap = 30 })
+    getPlayer = function() return player end
+    local lastQ
+    for _, sc in ipairs(sent) do if sc.command == "rewardStatusQuery" then lastQ = sc end end
+    check(lastQ and lastQ.player == player, "副座是最後畫的那位時：重查照樣用座位 0 送")
+
+    -- 重查被 10 秒節流擋下：記著，過了 10 秒開選單補送一次
+    nowMs = nowMs + 3000
+    local qs = countSent("rewardStatusQuery")
+    U.onResult({ removed = 1, qualified = 1, granted = 0, reason = "source_off", used = 1, cap = 30 })
+    check(countSent("rewardStatusQuery") == qs, "10 秒內的重查先不送")
+    nowMs = nowMs + 8000
+    U.decorateDeleteOption(menuOption(), 0, { a })
+    nowMs = nowMs + 1000
+    U.decorateDeleteOption(menuOption(), 0, { a })
+    check(countSent("rewardStatusQuery") == qs + 1, "被節流擋下的重查：過了 10 秒開選單補送一次")
+
+    -- 一件都不合格但今天已達上限：講上限，不講還沒躺滿
+    nowMs = nowMs + 31000
+    U.onResult({ removed = 2, qualified = 0, unmatured = 2, granted = 0, reason = "cap_reached", used = 30, cap = 30 })
+    check(has(lastToast().text, "IGUI_MinidoracatCleaner_RewardNoneCap:30"), "未滿門檻但已達上限：講上限")
+    U.onStatus({ state = "ok", perItem = 1, cap = 30, used = 1, floorMinutes = 30 })
+end
+
+-- ⑧ 關閉獎勵：提示與查詢都不做
+sv.RewardEnabled = false
+local opt6 = menuOption()
+nSent = #sent
+U.decorateDeleteOption(opt6, 0, { a })
+U.requestStatus()
+check(opt6.toolTip == nil and #sent == nSent, "關閉獎勵：刪除選項沒有獎勵提示、進服不查")
+
+isClient, getText, sendClientCommand, ISToolTip = saved.isClient, saved.getText, saved.sendClientCommand, saved.ISToolTip
+getPlayer, getSpecificPlayer, MinidoracatEconomy = saved.getPlayer, saved.getSpecificPlayer, saved.MinidoracatEconomy
+Skin.notify = saved.notify
+sv.RewardEnabled, sv.ProtectList = saved.RewardEnabled, saved.ProtectList
 end)()
 if failures > 0 then
     print(failures .. " 項失敗")

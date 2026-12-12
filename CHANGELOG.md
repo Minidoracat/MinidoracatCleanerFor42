@@ -4,6 +4,21 @@
 
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 `{PZ版本}-{主版本}.{次版本}.{修訂}` 格式。
 
+## [Unreleased]
+
+### 新增
+
+- **刪除地上垃圾可以領倖存幣（多人伺服器，要裝 Minidoracat Economy，預設關閉）**：
+  - 服主在沙盒設定打開「清理獎勵」後，玩家用右鍵「刪除」清掉在地上躺滿 30 分鐘的物品，每件發 1 枚倖存幣，每人每天最多 30 枚，跟 Economy 的每日獎勵同一時間重置。
+  - 自動清理、單機、容器裡的物品、最愛與放置物不發；物品被搬到別格會重新計時。
+  - 服主可在沙盒設定改每件幾枚、每日上限、要躺幾分鐘，或整個關掉；每日上限設 0 就是今天不發。沒裝 Economy 時刪除照舊，什麼都不會多出來。
+- **刪除選項的滑鼠提示寫出規則與今日額度**：
+  - 把滑鼠移到右鍵「刪除」上，會看到每件幾枚、要躺幾分鐘、今天還剩多少，以及這次選的地上物品有幾件現在會計入（以按下刪除時為準），會計入的物品亮綠色外框。
+  - 刪除後右上角通知實際領到多少；沒領到也會說原因（例如還沒躺滿、今天額度已滿），同一原因 30 秒內只說一次。進伺服器時會提示一次這個功能。
+- **服主提醒**：Economy 那邊關掉了這個發放來源、把每日發放上限設成 0、停用了倖存幣，或伺服器時鐘被調過讓獎勵日期對不上時，管理員進服會收到提醒；前兩種情況右鍵刪除選單也會多一個開 Economy 管理台的捷徑。設好之後就不會出現。
+
+> 技術要點：伺服器在記憶體記錄每件地上物品第一次被看到的時間與格子（落地 hook 與自動清理的掃描），刪除時用 `transmitRemoveItemFromSquare` 的回傳值確認確實移除才算；重啟後重新計時（只會少發）。帳戶與每日分界用 Economy API rev 7 的 `v1.principalOf`、`v1.rewardDay`，發放走 `registerSource`／`credit`（原因碼 `mic_cleanup`），帳本存在 `ModData` `MinidoracatCleanerRewards`。新增 server 指令 `rewardStatusQuery`（5 秒節流）、`rewardPeek`（400ms 節流，一次最多 100 件、超量整批不回，離玩家超過 8 格的格子一律當查無），伺服器回 `rewardStatus`／`rewardPeek`／`rewardResult`。新增沙盒選項 `RewardEnabled`、`RewardPerItem`、`RewardDailyCap`、`RewardFloorMinutes`。
+
 ## [42.22.2-0.11.2] - 2026-11-27
 
 ### 變更

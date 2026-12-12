@@ -46,6 +46,15 @@ local function deleteItems(playerObj, args)
     -- 刪 90 件就是同一份掃描跑 90 遍，而且全在伺服器主執行緒同步做完
     local index = Cleaner.buildAccessibleIndex(playerObj, 1, ids)
 
+    -- 清理獎勵（Rewards.lua，只在伺服器載入）：只算地上的安全物品、在那一格躺滿門檻、引擎確實移除的
+    local Rewards = Cleaner.Rewards
+    local rewarding = Rewards ~= nil and Rewards.enabled()
+    local protect = rewarding and Cleaner.getProtectMatcher() or nil
+    local now = getTimestampMs()
+    local qualified = 0
+    local floorRemoved = 0 -- 這批確實從地上移除的件數：有才回報結算
+    local unmatured = 0 -- 安全地板物品但還沒躺滿門檻：通知要講原因
+
     local removedByType = {}
     local removed = 0
     local contained = 0
@@ -58,7 +67,22 @@ local function deleteItems(playerObj, args)
             local deleted = false
             if found.kind == "floor" then
                 if found.worldObj:getItem() == item and found.worldObj:getSquare() == found.square then
-                    deleted = Cleaner.removeFloorItem(item, found.worldObj, found.square)
+                    -- 資格要在刪之前判定：刪掉後落地物件與格子就拿不到了
+                    local safe = rewarding and Cleaner.isSafeFloorCandidate(item, found.worldObj, protect)
+                    local eligible = safe and Rewards.matured(id, Rewards.packPos(found.square), now)
+                    local gone
+                    deleted, gone = Cleaner.removeFloorItem(item, found.worldObj, found.square)
+                    if Rewards then
+                        Rewards.forget(id)
+                    end
+                    if gone then
+                        floorRemoved = floorRemoved + 1
+                        if eligible then
+                            qualified = qualified + 1
+                        elseif safe then
+                            unmatured = unmatured + 1
+                        end
+                    end
                 end
             elseif found.kind == "container" and item:getContainer() == found.container then
                 deleted = Cleaner.removeContainerItem(item, found.container)
@@ -83,6 +107,38 @@ local function deleteItems(playerObj, args)
     if removed > 0 then
         Cleaner.refreshNearbyUI(playerObj:getX(), playerObj:getY(), playerObj:getZ())
     end
+
+    -- 結算排在稽核行與 UI 刷新之後、整段 pcall：跨 MOD 呼叫拋錯不能吃掉前兩者
+    if not rewarding or floorRemoved == 0 then
+        return
+    end
+    local result = { granted = 0, reason = qualified > 0 and "unknown" or "none" }
+    if qualified > 0 then
+        local ok, res = pcall(Rewards.settle, playerObj, qualified, now)
+        if ok then
+            result = res
+        else
+            Cleaner.log("reward_error", playerObj:getUsername(), playerObj:getX(), playerObj:getY(), playerObj:getZ(),
+                "items=" .. qualified .. " error=" .. Cleaner.sanitize(res))
+        end
+    else
+        -- 一件都不合格時，今天本來就發不了（暫停、達上限、沒帳戶）要講那個原因，不講「還沒躺滿」
+        local ok, st = pcall(Rewards.status, playerObj, now)
+        if not ok then
+            Rewards.noteError("status", st)
+        elseif type(st) == "table" and st.state ~= "ok" then
+            result = { granted = 0, reason = st.state, used = st.used, cap = st.cap }
+        end
+    end
+    -- 只回操作者本人（不走 refreshNearbyUI 的廣播）。沒有 Economy 時玩家無事可做，不回；服主另有進服提醒
+    if result.reason == "no_economy" or not Rewards.economy() then
+        return
+    end
+    sendServerCommand(playerObj, Cleaner.COMMAND_MODULE, "rewardResult", {
+        removed = floorRemoved, qualified = qualified, unmatured = unmatured,
+        granted = result.granted or 0, used = result.used, cap = result.cap,
+        reason = result.reason, error = result.error,
+    })
 end
 
 -- MP 唯一的「最後操作者」蓋章路徑：client 於轉移動作完成後回報物品 ID（見 Client.lua），
@@ -198,6 +254,65 @@ local function sandboxTextQuery(playerObj)
     end
 end
 
+-- 清理獎勵的今日狀態（進服問一次）：玩家拿自己的額度；能改沙盒的人另拿設定問題。
+-- 全是唯讀的表查找，不掃世界；跨 MOD 呼叫包 pcall，拋錯就當沒有
+local function rewardStatusQuery(playerObj)
+    local Rewards = Cleaner.Rewards
+    if not Rewards or not Rewards.enabled() then
+        return
+    end
+    local ok, payload = pcall(Rewards.status, playerObj, getTimestampMs())
+    if not ok then
+        Rewards.noteError("status", payload)
+    end
+    payload = ok and payload or {}
+    local role = playerObj:getRole()
+    if role and role:hasCapability(Capability.SandboxOptions) then
+        local okIssues, issues = pcall(Rewards.setupIssues)
+        if not okIssues then
+            Rewards.noteError("setupIssues", issues)
+        elseif #issues > 0 then
+            payload.issues = issues
+        end
+    end
+    if payload.state or payload.issues then
+        sendServerCommand(playerObj, Cleaner.COMMAND_MODULE, "rewardStatus", payload)
+    end
+end
+
+-- 右鍵預查（rewards.md 2026-12-13 裁定）：ids[i] 在 pos[i] 那一格合不合格。
+-- 件數上限同一次手動刪除（超量整批拒，同 normalizeIDs）；token 原樣帶回，客戶端對得上才更新。
+-- 格子要在玩家 UI_REFRESH_RADIUS 內（同 placedQuery）：不然改過的客戶端能拿一個物品 ID 配許多格子，
+-- 遠端找出那件物品躺在哪
+local function rewardPeek(playerObj, args)
+    local Rewards = Cleaner.Rewards
+    if not Rewards or not Rewards.enabled() or type(args) ~= "table"
+        or type(args.ids) ~= "table" or type(args.pos) ~= "table" then
+        return
+    end
+    local limit = Cleaner.CONSTANTS.MANUAL_DELETE_LIMIT
+    local radius = Cleaner.CONSTANTS.UI_REFRESH_RADIUS
+    local px, py = playerObj:getX(), playerObj:getY()
+    local ids, positions = {}, {}
+    for i = 1, limit + 1 do
+        local id, pos = tonumber(args.ids[i]), tonumber(args.pos[i])
+        if id == nil or pos == nil then
+            break
+        end
+        if i > limit then
+            return
+        end
+        -- packSquarePos 的反解（Core.lua）；太遠的當成查無（-1 對不到任何紀錄）
+        if Cleaner.chebyshevDistance(px, py, pos % 65536, math.floor(pos / 65536) % 65536) > radius then
+            pos = -1
+        end
+        ids[i], positions[i] = id, pos
+    end
+    local okIds, waitMin = Rewards.peek(ids, positions, getTimestampMs())
+    sendServerCommand(playerObj, Cleaner.COMMAND_MODULE, "rewardPeek",
+        { token = tonumber(args.token) or 0, ok = okIds, waitMin = waitMin })
+end
+
 local function logSandboxTextIssues()
     for _, issue in ipairs(Cleaner.findSandboxTextIssues()) do
         Cleaner.log("sandbox_text", "system", 0, 0, 0, "option=" .. issue.option .. " reason=" .. issue.reason
@@ -209,11 +324,13 @@ end
 -- 任意偽造字串可讓 lastCommandAt 無界成長（記憶體 DoS）；table lookup 對非字串
 -- command 也安全（字串串接則會拋例外）
 local HANDLERS = { deleteItems = deleteItems, touch = touchItems, placedQuery = placedQuery,
-    sandboxTextQuery = sandboxTextQuery }
+    sandboxTextQuery = sandboxTextQuery, rewardStatusQuery = rewardStatusQuery, rewardPeek = rewardPeek }
 -- 各 command 的最小間隔（ms）。touch 放寬到 1000：client 端以 ≥1.1 秒間隔聚合送出
 -- （Client.lua flushTouch），正常玩家不會撞到；偽造洪水觸發周遭掃描的速率則被砍到 1/s。
--- sandboxTextQuery 每次登入只送一次，對管理員要走訪全部 item script
-local MIN_INTERVAL = { deleteItems = 250, touch = 1000, placedQuery = 500, sandboxTextQuery = 10000 }
+-- sandboxTextQuery 每次登入只送一次，對管理員要走訪全部 item script。
+-- rewardPeek 每開一次右鍵選單送一次，客戶端自己也隔 900ms 才送（RewardUI.lua PEEK_GAP_MS）
+local MIN_INTERVAL = { deleteItems = 250, touch = 1000, placedQuery = 500, sandboxTextQuery = 10000,
+    rewardStatusQuery = 5000, rewardPeek = 400 }
 
 local function onClientCommand(module, command, playerObj, args)
     if module ~= Cleaner.COMMAND_MODULE or not playerObj then
