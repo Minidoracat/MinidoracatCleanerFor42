@@ -30,6 +30,7 @@
 [*] [b]牧場安全[/b]：圈養動物預設不清，也能只停繁殖不殺生
 [*] [b]查得到是誰[/b]：看得到物品誰丟的、家具誰放的
 [*] [b]清理紀錄檔[/b]：每次警告與清理都有紀錄可查
+[*] [b]清垃圾領倖存幣[/b]：裝 Economy 的伺服器可開，刪地上垃圾換錢
 [/list]
 📖 [b]功能細節、沙盒選項與常見問題：[/b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817857645]清潔隊 Cleaner MOD 完整說明[/url]
 

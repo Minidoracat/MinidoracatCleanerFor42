@@ -30,6 +30,7 @@ Sanitation service for the apocalypse: right-click to delete items from any cont
 [*] [b]Farm-safe[/b]: penned animals are left alone; can stop breeding without killing
 [*] [b]See who did it[/b]: who dropped an item, who placed furniture
 [*] [b]Cleanup log[/b]: every warning and cleanup is recorded
+[*] [b]Coins for cleanup[/b]: servers with Economy can pay Survivor Coins for deleting floor junk
 [/list]
 📖 [b]Details, sandbox options and FAQ:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817857742]Cleaner Mod Guide: Features, Settings & FAQ[/url]
 
