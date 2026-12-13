@@ -15,7 +15,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [olist]
 [*] [b]Delete[/b]: select items (multi-select works), right-click "Delete"; containers with items inside ask first.
 [*] [b]Auto-cleanup[/b]: on by default; warning first, cleanup only if still over at the next check.
-[*] [b]Admins[/b]: sandbox settings (new game, hosting, or admin panel), pages "Minidoracat Cleaner - General / Items / Animals".
+[*] [b]Admins[/b]: sandbox settings (new game, hosting, or admin panel), pages "Minidoracat Cleaner - General / Items / Animals / Rewards".
 [*] [b]Lists[/b]: right-click the ground, "Cleaner: List Manager...".
 [/olist]
 === 🧰 Manual deletion
@@ -135,7 +135,7 @@ Runaway rats, rabbits and chickens are a known B42 performance killer; this is w
 {{img:06-picker-items.jpg}}
 [list]
 [*] [b]Open[/b]: "Cleaner: List Manager..." on the ground menu.
-[*] [b]Who[/b]: singleplayer always; admins and moderators in multiplayer.
+[*] [b]Who[/b]: always available in singleplayer. In multiplayer, sandbox permission lets you open the manager and apply changes. Moderators without that permission can still copy the list for an admin. Regular players do not see this menu.
 [*] [b]Seven lists[/b]: switch on the left — protected, high tolerance, animal groups, three removal-cap overrides, breeding-cap override.
 [/list]
 [h3]Using it[/h3]
@@ -144,10 +144,13 @@ Runaway rats, rabbits and chickens are a known B42 performance killer; this is w
 [*] [b]Search[/b]: by name or item ID, tick and add in bulk; override lists take a value.
 [*] [b]Bulk edit[/b]: bulk-edit values or remove entries in the current list.
 [*] [b]Hand-written keywords[/b]: kept as they are.
-[*] [b]Apply[/b]: "Apply to sandbox" works instantly with sandbox permission; otherwise "Copy to clipboard" and paste.
+[*] [b]Apply[/b]: if your protected item list contains Base.Log, add Base.Nails and click "Apply to sandbox". This takes effect immediately in singleplayer.
+[*] [b]Multiplayer sync[/b]: "List submitted" does not confirm a save. Wait for the previous change to sync before applying another. If it stalls, copy your draft before reconnecting. If the list has changed, copy your draft, reopen the list and compare before reapplying your edits. Avoid simultaneous edits: the game sends the entire sandbox configuration.
+[*] [b]If saving fails[/b]: an identical list is not sent again. Back up the settings, fix the write problem, then check and save the sandbox options in the game's admin panel. Verify the file below.
+[*] [b]Server owners[/b]: after the next server restart, reconnect and check that Base.Log and Base.Nails are still listed. On a dedicated server, check ProtectList under MinidoracatCleanerFor42 in Server/YourServerName_SandboxVars.lua inside the server data folder. Stop the server and back up the file before editing it. Do not move it to Lua or mod_storage.
 [/list]
 === ⚙️ Sandbox options and defaults
-Defaults: normal play almost never triggers it, malicious dumping is stopped at once. 24 options, each explained in game.
+Defaults: normal play almost never triggers cleanup, while bulk dumping is stopped at once. Each option is explained in game.
 [h3]General[/h3]
 [table]
 [tr][th]Option[/th][th]Default[/th][th]Notes[/th][/tr]
@@ -186,6 +189,8 @@ Lists take item IDs (Base.Log) or English names, separated by commas or semicolo
 [*] [b]Override format[/b]: like rat=20,rabbit=40, using group keys or English names.
 [*] [b]Override 0[/b]: that group is exempt, [b]not "zero allowed"[/b].
 [/list]
+[h3]Cleanup rewards (multiplayer, off by default)[/h3]
+Requires Minidoracat Economy and a daily budget for this mod in the Economy admin panel. By default, manually deleting an eligible floor item earns 1 coin, up to 30 per player per day. The item must stay on the same square for 30 real minutes. Set the amount or daily cap to 0 to stop payouts. Set the time threshold to 0 to skip the time check.
 === ⚠️ Known limitations
 [list]
 [*] [b]Placement records[/b]:
@@ -203,8 +208,7 @@ Lists take item IDs (Base.Log) or English names, separated by commas or semicolo
 === ❓ FAQ
 [h3]Can I turn off the debug features?[/h3]
 [list]
-[*] "Batch Spawn Animals" is hidden unless you enable "Show animal spawn debug menu".
-[*] It always appears when launched with -debug.
+[*] "Batch Spawn Animals" is hidden by default and separate from list management. In multiplayer, some admins may not see it even with "Show animal spawn debug menu" on. Use -debug in an isolated test game to show it. The server still requires AnimalCheats permission.
 [/list]
 [h3]Does scanning hurt performance?[/h3]
 [list]

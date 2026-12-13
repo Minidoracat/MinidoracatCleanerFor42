@@ -1348,12 +1348,18 @@ local function menuLabels(opts)
     debugMode = opts.debug or false
     clientMode = opts.mp or false
     adminMode = opts.admin or false
-    accessLevel = opts.admin and "admin" or "player"
+    accessLevel = opts.role or (opts.admin and "admin" or "player")
+    local savedRole, savedCap = player.getRole, Capability
+    Capability = { SandboxOptions = "SandboxOptions" }
+    player.getRole = function()
+        return { hasCapability = function(_, cap) return opts.sandbox == true and cap == Capability.SandboxOptions end }
+    end
     sandbox.DebugMenuEnabled = opts.option
     isClient = function() return clientMode end
     isServer = function() return clientMode end   -- SP 兩者皆 false，MP 客戶端只看 isClient
     local menu = fakeMenu()
     worldMenuHandlers[1](1, menu, worldObjects, false)
+    player.getRole, Capability = savedRole, savedCap
     isClient, isServer = realIsClient, realIsServer
     local has = {}
     for _, label in ipairs(menu.labels) do has[label] = true end
@@ -1380,6 +1386,11 @@ check(has[PICKER] and not has[SPAWN], "MP 管理員＋選項關：清單產生�
 
 has = menuLabels({ mp = true, admin = true, option = true })
 check(has[PICKER] and has[SPAWN], "MP 管理員＋選項開：兩者都在")
+
+has = menuLabels({ mp = true, role = "admin", sandbox = true, option = true })
+check(has[PICKER] and not has[SPAWN], "MP isAdmin 為假但有沙盒權限：只補清單入口")
+has = menuLabels({ mp = true, role = "moderator" })
+check(has[PICKER] and not has[SPAWN], "MP moderator 保留檢視與複製清單的入口")
 
 sandbox.DebugMenuEnabled = nil
 
@@ -3021,6 +3032,25 @@ check(#ANIMAL_REMOVED == excess32,
 check(liveAnimals() == 20 - excess32,
     "正常座標的動物沒被誤殺、且剛好收在上限 10（x == x 恆真；剩餘 " .. liveAnimals() .. "）")
 
+-- 刪到一半從沙盒改清單，舊計畫不可繼續刪；兩個範圍分開測。
+for _, change in ipairs({ "AnimalGroupList", "AnimalLimitOverrides", "AnimalGlobalLimitOverrides" }) do
+    local global = change == "AnimalGlobalLimitOverrides"
+    sandbox.MaxAnimalsPerGroup = global and 0 or 10
+    sandbox.MaxGlobalAnimalsPerGroup = global and 10 or 0
+    sandbox.AnimalGroupList = "*"
+    resetAnimalWarned()
+    seedAnimals({ { atype = "sow", count = 30 } })
+    runTicks(3)
+    local removed = #ANIMAL_REMOVED
+    sandbox[change] = change == "AnimalGroupList" and "rat" or "pig=0"
+    runTicks(5)
+    check(removed > 0 and removed < C.ANIMALS_PER_ROUND and #ANIMAL_REMOVED == removed,
+        "清單變更後停止舊移除計畫：" .. change)
+    sandbox[change] = nil
+end
+sandbox.MaxAnimalsPerGroup = 10
+sandbox.MaxGlobalAnimalsPerGroup = 0
+
 -- ④ 清理進行中關掉總開關：立刻停手，且已刪除的部分仍要落盤（物品側 0.3.0 修過同型問題）
 sandbox.AnimalGroupList = "*"
 resetAnimalWarned()
@@ -3141,6 +3171,25 @@ check(liveAnimals("sow") == 10 and liveAnimals("hen") == 10,
     "兩群都收在上限 10（實際 sow=" .. liveAnimals("sow") .. " hen=" .. liveAnimals("hen") .. "）")
 check(countLogEvent("animal_clean") - CLEAN_BEFORE == 2,
     "兩個 job 各寫一行 animal_clean（只寫一行＝第二個 job 被丟掉了）")
+
+-- chicken 用完整輪額度，pig 的舊警告不能在改限後直接放行。
+sandbox.MaxAnimalsPerGroup = 30
+resetAnimalWarned()
+seedAnimals({ { atype = "hen", count = 50 }, { atype = "sow", count = 35 } })
+runTicks(3)
+local beforeChange = countLogEvent("warn")
+sandbox.AnimalLimitOverrides = "pig=25"
+for _ = 1, MinidoracatCleaner.CONSTANTS.ANIMALS_PER_ROUND do
+    if liveAnimals("hen") == 30 then break end
+    runTicks(1)
+end
+runTicks(1)
+check(liveAnimals("hen") == 30 and liveAnimals("sow") == 35 and countLogEvent("warn") == beforeChange + 1,
+    "上一組用完額度：下一組改限後先重新警告，不沿用舊上限")
+runTicks(6)
+check(liveAnimals("sow") == 25, "新上限已警告且仍超量才移除")
+sandbox.AnimalLimitOverrides = nil
+sandbox.MaxAnimalsPerGroup = 10
 
 -- ② 總超額大於每輪額度：先排序的 job 吃光額度，後面的 job 根本沒被嘗試。
 --    那些 job 不得寫 animal_protected_over——該事件的語意是「候選重驗全數失效」，
@@ -4248,8 +4297,7 @@ sandbox.MaxZoneAnimalsPerGroup = nil
 end
 
 -- ===== 情境四十一：清單產生器直通沙盒 =====
--- 重用 vanilla 沙盒面板封包鏈（本地 getSandboxOptions():set，MP 另建 copy →
--- sendToServer；封包層以 Capability.SandboxOptions 守門，PacketTypes.java:411）。
+-- SP 修改本機，MP 只改送出去的副本；玩家在伺服器廣播前可能再開一個視窗。
 -- 不開 UI（createChildren 不跑），以 minimal instance 直測邏輯方法。
 print()
 print("情境四十一：清單產生器直通沙盒（token WYSIWYG、權限 gate、vanilla 封包鏈）")
@@ -4271,8 +4319,7 @@ local realIsClient41, realIsServer41 = isClient, isServer
 local realGetSandboxOptions41 = getSandboxOptions
 local realSandboxOptions41, realCapability41 = SandboxOptions, Capability
 PICKER_SET_CALLS = {}
-PICKER_SENT = 0
-PICKER_COPIED = 0
+local packets = {}
 PICKER_HALO = {}
 PICKER_HAS_CAP = false
 PICKER_VALUE_TEXT = ""
@@ -4280,21 +4327,31 @@ PICKER_KNOWN_OPTIONS = {
     ["MinidoracatCleanerFor42.AnimalLimitOverrides"] = true,
     ["MinidoracatCleanerFor42.ProtectList"] = true,
 }
-function getSandboxOptions()
-    return {
-        getOptionByName = function(_, name)
-            return PICKER_KNOWN_OPTIONS[name] and {} or nil
-        end,
-        set = function(_, name, value)
-            PICKER_SET_CALLS[#PICKER_SET_CALLS + 1] = { name = name, value = value }
-        end,
-    }
+local live41 = { values = {} }
+function live41:getOptionByName(name)
+    if not PICKER_KNOWN_OPTIONS[name] then return nil end
+    return { toTable = function(_, vars)
+        vars.MinidoracatCleanerFor42[name:match("%.(.+)$")] = live41.values[name]
+    end }
+end
+function live41:set(name, value)
+    PICKER_SET_CALLS[#PICKER_SET_CALLS + 1] = { name = name, value = value }
+    self.values[name] = value
+end
+function getSandboxOptions() return live41 end
+local function receive41(key, value)
+    local name = "MinidoracatCleanerFor42." .. key
+    live41.values[name] = value
+    live41:getOptionByName(name):toTable(SandboxVars)
 end
 SandboxOptions = {
     new = function()
         return {
-            copyValuesFrom = function() PICKER_COPIED = PICKER_COPIED + 1 end,
-            sendToServer = function() PICKER_SENT = PICKER_SENT + 1 end,
+            copyValuesFrom = function(self, live)
+                for key, value in pairs(live.values) do self[key] = value end
+            end,
+            set = function(self, name, value) self[name] = value end,
+            sendToServer = function(self) packets[#packets + 1] = self end,
         }
     end,
 }
@@ -4316,7 +4373,6 @@ local function makePicker(mode)
         playerObj = pickerPlayer,
         mode = mode,
         targetDef = nil,
-        applyAllowed = false,
         selectedValues = {},
         selectedSet = {},
         listCheckedSet = {},
@@ -4330,7 +4386,7 @@ local function makePicker(mode)
     p.valueEntry = { getText = function() return PICKER_VALUE_TEXT end, setVisible = function() end,
         setEditable = function() end }
     p.valueLabel = { setVisible = function() end }
-    p.applyButton = { setEnable = function() end }
+    p.applyButton = { setEnable = function(self, enabled) self.enable = enabled end }
     p.setValueButton = { setTitle = function() end, setEnable = function() end, setVisible = function() end }
     p.removeButton = { setTitle = function() end, setEnable = function() end }
     p.addButton = { setTitle = function() end, setEnable = function() end }
@@ -4344,8 +4400,7 @@ end
 --    ProtectList 的關鍵字 token 無法無損反解，整值寫回時必須原樣通過）
 sandbox.AnimalLimitOverrides = "rat=5, 手寫token ,cow=2"
 local picker = makePicker("animals")
-picker.applyAllowed = picker:computeApplyAllowed()
-check(picker.applyAllowed == true, "SP 直接允許套用（無連線守門）")
+check(picker:computeApplyAllowed(), "SP 直接允許套用（無連線守門）")
 picker:applyTargetSelection({ key = "AnimalLimitOverrides", mode = "animals", withValue = true })
 check(#picker.selectedValues == 3
     and picker.selectedValues[1] == "rat=5"
@@ -4424,39 +4479,65 @@ check(#PICKER_SET_CALLS == 1
     and PICKER_SET_CALLS[1].name == "MinidoracatCleanerFor42.AnimalLimitOverrides"
     and PICKER_SET_CALLS[1].value == "rat=7,手寫token=7",
     "SP 套用：token join 整值寫回沙盒選項")
-check(PICKER_SENT == 0 and PICKER_COPIED == 0, "SP 不建封包、不送 server")
+check(#packets == 0 and sandbox.AnimalLimitOverrides == "rat=7,手寫token=7",
+    "SP 清理程式立即讀到新值，不送 server")
 
--- ⑦ MP 無權限：UI gate 擋住（鏡射封包層 Capability 守門，避免「UI 成功、封包被拒」）
+-- ⑦ 無權限、開窗後撤權：就算直接叫 handler，也不可先改本地或發送。
 isClient = function() return true end
-PICKER_HAS_CAP = false
-picker.applyAllowed = picker:computeApplyAllowed()
-check(picker.applyAllowed == false, "MP 無 Capability.SandboxOptions ⇒ 不允許")
-picker:onApply()
-check(#PICKER_SET_CALLS == 1, "無權限時 set 不被呼叫")
-
--- ⑧ MP 有權限：本地 set ＋ copy → sendToServer（vanilla 封包鏈）
+receive41("AnimalLimitOverrides", "rat=5")
+receive41("ProtectList", "Base.Log, 關鍵字log")
+local animalTarget = picker.targetDef
+local animalKey = "MinidoracatCleanerFor42.AnimalLimitOverrides"
+local protectKey = "MinidoracatCleanerFor42.ProtectList"
+local denied = makePicker("animals")
+denied:applyTargetSelection(animalTarget)
+denied:onClear()
+haloBase = #PICKER_HALO
+denied:onApply()
+check(not denied.applyButton.enable and #PICKER_SET_CALLS == 1 and #packets == 0
+    and #PICKER_HALO == haloBase + 1 and sandbox.AnimalLimitOverrides == "rat=5" and live41.values[animalKey] == "rat=5",
+    "一般玩家不能套用")
 PICKER_HAS_CAP = true
-picker.applyAllowed = picker:computeApplyAllowed()
-check(picker.applyAllowed == true, "MP 有 capability ⇒ 允許")
-picker:onApply()
-check(#PICKER_SET_CALLS == 2, "有權限時本地 set 生效")
-check(PICKER_COPIED == 1 and PICKER_SENT == 1,
-    "MP 套用走 copyValuesFrom → sendToServer")
+denied:applyTargetSelection(animalTarget)
+check(denied.applyButton.enable, "取得沙盒權限後可套用")
+PICKER_HAS_CAP = false
+denied:onClear()
+haloBase = #PICKER_HALO
+denied:onApply()
+check(not denied.applyButton.enable and #PICKER_SET_CALLS == 1 and #packets == 0
+    and #PICKER_HALO == haloBase + 1 and sandbox.AnimalLimitOverrides == "rat=5" and live41.values[animalKey] == "rat=5"
+    and PICKER_HALO[#PICKER_HALO] == "IGUI_MinidoracatCleaner_PickerNoPermission",
+    "開窗後撤權：按鈕停用、提示無權限、不寫入")
+
+-- ⑧ MP 有權限：原版整包，不能先改 live 或將送出當成伺服器已套用。
+denied:upsertToken("rat=7")
+denied:upsertToken("手寫token=7")
+PICKER_HAS_CAP = true
+denied.getWidth = function() return 1240 end
+denied.getHeight = function() return 640 end
+denied.titleBarHeight = function() return 20 end
+denied.drawRect = function() end
+denied:prerender()
+check(denied.applyButton.enable and not denied.applyButton.tooltip
+    and table.concat(denied.selectedValues, ",") == "rat=7,手寫token=7",
+    "同窗復權保留草稿並恢復按鈕")
+denied:onApply()
+check(#PICKER_SET_CALLS == 1 and #packets == 1 and packets[1][animalKey] == "rat=7,手寫token=7"
+    and packets[1][protectKey] == sandbox.ProtectList, "MP 僅改副本，保留其餘選項")
+check(PICKER_HALO[#PICKER_HALO] == "IGUI_MinidoracatCleaner_PickerSubmitted", "MP 只提示送出")
 
 -- ⑨ 未宣告的沙盒選項：getOptionByName 先擋（set 對未知名拋 IllegalArgumentException，
 --    SandboxOptions.java:572-583——殘留 UI 撞上未載入本 MOD 宣告的存檔不可炸）
 picker:applyTargetSelection({ key = "NotDeclared", mode = "animals" })
 haloBase = #PICKER_HALO
 picker:onApply()
-check(#PICKER_SET_CALLS == 2, "未宣告選項：set 不被呼叫")
+check(#PICKER_SET_CALLS == 1 and #packets == 1, "未宣告選項：不寫不送")
 check(#PICKER_HALO == haloBase + 1
     and PICKER_HALO[#PICKER_HALO]:find("ApplyFailed", 1, true) ~= nil,
     "未宣告選項有失敗提示")
 
 -- ⑩ membership 目標：預載＋批量勾選加入＋去重＋整值寫回（手寫關鍵字 token 無損）
-sandbox.ProtectList = "Base.Log, 關鍵字log"
 local picker2 = makePicker("items")
-picker2.applyAllowed = picker2:computeApplyAllowed()
 picker2:applyTargetSelection({ key = "ProtectList", mode = "items" })
 check(#picker2.selectedValues == 2, "membership 目標預載現值")
 picker2:onResultClick({ value = "Base.Axe" })
@@ -4467,8 +4548,16 @@ picker2:onResultClick({ value = "Base.Axe" })
 picker2:onAddChecked()
 check(#picker2.selectedValues == 4, "membership 重複加入去重（upsert）")
 picker2:onApply()
-check(PICKER_SET_CALLS[#PICKER_SET_CALLS].value == "Base.Log,關鍵字log,Base.Axe,Base.Hammer",
-    "membership 整值寫回保序（手寫關鍵字 token 無損）")
+check(#packets == 1 and PICKER_HALO[#PICKER_HALO] == "IGUI_MinidoracatCleaner_PickerPending",
+    "重開視窗仍擋下未同步時的跨清單送出")
+local reopened = makePicker("animals")
+reopened:applyTargetSelection(animalTarget)
+check(table.concat(reopened.selectedValues, ",") == packets[1][animalKey], "同步前重開同一清單從已送出草稿繼續")
+receive41("AnimalLimitOverrides", packets[1][animalKey])
+picker2:onApply()
+check(#packets == 2 and packets[2][protectKey] == "Base.Log,關鍵字log,Base.Axe,Base.Hammer"
+    and packets[2][animalKey] == sandbox.AnimalLimitOverrides,
+    "同步後再送：保留前一筆覆寫與手寫關鍵字順序")
 
 -- ⑪ 全選/取消：結果清單只動「可見項」且翻轉語意（全勾→全取消、否則補滿）；
 --    目前清單同一套
@@ -4490,7 +4579,38 @@ check(picker2.listCheckedCount == 0, "目前清單再按＝全取消")
 picker2.targetDef = nil
 local setBase = #PICKER_SET_CALLS
 picker2:onApply()
-check(#PICKER_SET_CALLS == setBase, "無目標時不寫沙盒")
+check(#PICKER_SET_CALLS == setBase and #packets == 2, "無目標時不寫沙盒")
+
+-- 同一目標切回、同值重按、已回播後又被另一筆設定取代。
+reopened:applyTargetSelection({ key = "ProtectList", mode = "items" })
+reopened:applyTargetSelection(animalTarget)
+reopened:applyTargetSelection({ key = "ProtectList", mode = "items" })
+reopened:upsertToken("Base.Nails")
+reopened:onApply()
+receive41("ProtectList", packets[2][protectKey])
+reopened:onApply()
+check(#packets == 3 and packets[3][protectKey] == "Base.Log,關鍵字log,Base.Axe,Base.Hammer,Base.Nails",
+    "同步前切走再切回，重試保留兩次新增")
+receive41("ProtectList", live41.values[protectKey] .. ",Base.Nails")
+reopened:onApply()
+check(#packets == 3 and PICKER_HALO[#PICKER_HALO] == "IGUI_MinidoracatCleaner_PickerUnchanged",
+    "同值不重送也不宣稱已存檔")
+reopened:upsertToken("Base.Pen")
+local oldTicks = #tickHandlers
+reopened:onApply()
+receive41("ProtectList", live41.values[protectKey] .. ",Base.Pen")
+if #tickHandlers > oldTicks then tickHandlers[#tickHandlers]() end
+receive41("ProtectList", "Base.Pencil")
+reopened:onApply()
+check(#packets == 4 and PICKER_HALO[#PICKER_HALO] == "IGUI_MinidoracatCleaner_PickerStale",
+    "舊草稿不可覆蓋後來的設定")
+reopened:applyTargetSelection(animalTarget)
+reopened:onClear()
+reopened:onApply()
+check(#packets == 5 and packets[5][protectKey] == "Base.Pencil",
+    "觀察回播後再有變更不鎖住其他清單")
+receive41("AnimalLimitOverrides", "")
+if #tickHandlers > oldTicks then tickHandlers[#tickHandlers]() end
 
 isClient = realIsClient41
 isServer = realIsServer41

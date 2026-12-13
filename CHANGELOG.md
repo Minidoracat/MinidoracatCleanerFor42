@@ -19,6 +19,14 @@
 
 > 技術要點：伺服器在記憶體記錄每件地上物品第一次被看到的時間與格子（落地 hook 與自動清理的掃描），刪除時用 `transmitRemoveItemFromSquare` 的回傳值確認確實移除才算；重啟後重新計時（只會少發）。帳戶與每日分界用 Economy API rev 7 的 `v1.principalOf`、`v1.rewardDay`，發放走 `registerSource`／`credit`（原因碼 `mic_cleanup`），帳本存在 `ModData` `MinidoracatCleanerRewards`。新增 server 指令 `rewardStatusQuery`（5 秒節流）、`rewardPeek`（400ms 節流，一次最多 100 件、超量整批不回，離玩家超過 8 格的格子一律當查無），伺服器回 `rewardStatus`／`rewardPeek`／`rewardResult`。新增沙盒選項 `RewardEnabled`、`RewardPerItem`、`RewardDailyCap`、`RewardFloorMinutes`。
 
+### 修正
+
+- **清單管理器**
+  - 單機套用後，清理器會立即使用新清單，重新開窗也看得到。
+  - 修正多人遊戲中有沙盒權限卻找不到右鍵選單的問題。送出前會再確認權限。
+  - 多人現在會分清楚「已送出」和「未送出」，不再提前顯示套用成功。若有人改過同一份清單，請先複製草稿、重開清單核對。
+- **動物清理**：清理途中改了散養或全域上限，或把動物移出清理清單，清理器就會停用該群組的舊計畫，不再按舊設定繼續移除。
+
 ## [42.22.2-0.11.2] - 2026-11-27
 
 ### 變更

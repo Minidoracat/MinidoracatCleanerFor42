@@ -3,12 +3,8 @@
 -- 是 thin adapter，框架缺席自動退回 vanilla 直角＋ISScrollingListBox＋halo）。
 -- getAllItems: ISItemsListViewer.lua:42
 --
--- 【直接套用的通道】重用 vanilla 沙盒面板的封包流程（零新增 server 攻擊面）：
---   本地生效  getSandboxOptions():set(name, value)        （ISServerSandboxOptionsUI.lua:739）
---   MP 送服   SandboxOptions.new() → copyValuesFrom → sendToServer（:794-795,:773）
---   server 端 receiveSandboxOptions 落盤並廣播全 client（GameServer.java:1693-1706）；
---   封包層以 Capability.SandboxOptions 守門（PacketTypes.java:411），UI gate 鏡射
---   ISAdminPanelUI.lua:226——避免「UI 允許、封包被拒」的假成功。
+-- MP 比照 ISServerSandboxOptionsUI.lua:719-742,763-767,794-795 改副本送整包。
+-- 由原版伺服器驗權與廣播；廣播只代表執行中設定，不保證已寫入磁碟。
 --
 -- 【token 級 WYSIWYG】選定寫入目標時把現值切逗號預載為原始 token（不解析關鍵字——
 --   ProtectList 的關鍵字 token 無法無損反解為物品），套用＝token 以 , join 整值寫回；
@@ -151,7 +147,6 @@ function MinidoracatCleanerPicker:new(x, y, width, height, playerObj)
     o.titleFontHgt = getTextManager():getFontHeight(FONT)
     o.mode = TARGETS[1].mode
     o.targetDef = TARGETS[1]
-    o.applyAllowed = false
     o.selectedValues = {}
     o.selectedSet = {}
     o.listCheckedSet = {}
@@ -227,7 +222,6 @@ end
 
 function MinidoracatCleanerPicker:createChildren()
     ISCollapsableWindow.createChildren(self)
-    self.applyAllowed = self:computeApplyAllowed()
     local top = self:titleBarHeight()
     -- 側欄寬動態量測（Medium 字型下「非圈養上限覆寫（玩家周邊）」等長標籤會爆出
     -- 固定寬；四語標籤長度差異大，載入期不能碰 getTextManager、這裡可以）
@@ -374,6 +368,11 @@ end
 -- ============ 皮膚（NBPanel 樣板：prerender 畫底、render 畫外框） ============
 
 function MinidoracatCleanerPicker:prerender()
+    -- 停用的按鈕不會觸發 onApply；復權時保留同一份草稿。
+    if not self.applyButton.enable and self:computeApplyAllowed() then
+        self.applyButton:setEnable(true)
+        self.applyButton.tooltip = nil
+    end
     local width = self:getWidth()
     local height = self:getHeight()
     local th = self:titleBarHeight()
@@ -626,6 +625,28 @@ function MinidoracatCleanerPicker:selectTarget(def)
     end
 end
 
+local function refreshApplyPermission(window)
+    local allowed = window:computeApplyAllowed()
+    window.applyButton:setEnable(allowed)
+    window.applyButton.tooltip = not allowed and getText("IGUI_MinidoracatCleaner_PickerNoPermission") or nil
+    return allowed
+end
+
+-- 原版送整包。關窗後仍要等這一項回播，否則下一包會帶回舊值。
+local pendingKey, pendingValue
+local function observeSubmission()
+    if pendingKey and Cleaner.getOption(pendingKey) == pendingValue then
+        pendingKey, pendingValue = nil, nil
+        Events.OnTick.Remove(observeSubmission)
+    end
+end
+Events.OnGameStart.Add(function()
+    if pendingKey then
+        pendingKey, pendingValue = nil, nil
+        Events.OnTick.Remove(observeSubmission)
+    end
+end)
+
 function MinidoracatCleanerPicker:applyTargetSelection(def)
     if self.mode ~= def.mode and self.searchEntry then
         -- 資料源換邊（物品↔動物）：舊搜尋詞對新資料源無意義
@@ -643,7 +664,8 @@ function MinidoracatCleanerPicker:applyTargetSelection(def)
     self:updateAddButton()
     self:updateBatchButtons()
     -- 預載現值為原始 token（只切逗號，不解析關鍵字）：整值寫回時手寫 token 無損
-    for _, token in ipairs(Cleaner.parseList(Cleaner.getOption(def.key))) do
+    self.loadedValue = def.key == pendingKey and pendingValue or Cleaner.getOption(def.key)
+    for _, token in ipairs(Cleaner.parseList(self.loadedValue)) do
         self:upsertToken(token)
     end
     local withValue = def.withValue == true
@@ -655,11 +677,7 @@ function MinidoracatCleanerPicker:applyTargetSelection(def)
         self.valueEntry:setVisible(withValue)
         self.setValueButton:setVisible(withValue)
     end
-    if self.applyButton then
-        self.applyButton:setEnable(self.applyAllowed == true)
-        self.applyButton.tooltip = (not self.applyAllowed)
-            and getText("IGUI_MinidoracatCleaner_PickerNoPermission") or nil
-    end
+    refreshApplyPermission(self)
     self:refreshSelected()
     self:refreshResults()
 end
@@ -821,43 +839,62 @@ end
 -- ============ 套用／複製 ============
 
 -- 與封包層守門一致：SandboxOptions 封包要求 Capability.SandboxOptions
--- （PacketTypes.java:411；enum Capability.java:81），UI gate 鏡射 ISAdminPanelUI.lua:226。
--- SP 無連線守門、直接放行；此檔是 client 檔，isServer() 分支僅防禦。
-function MinidoracatCleanerPicker:computeApplyAllowed()
-    if not isClient() and not isServer() then
-        return true
-    end
-    if not isClient() then
-        return false
-    end
-    local role = self.playerObj and self.playerObj.getRole and self.playerObj:getRole()
+-- （42.22.2／42.23 RC4 PacketTypes.java:417／427），UI gate 鏡射 ISAdminPanelUI.lua:226。
+local function canEditSandbox(playerObj)
+    if not isClient() then return not isServer() end
+    local role = playerObj and playerObj.getRole and playerObj:getRole()
     return role ~= nil and role:hasCapability(Capability.SandboxOptions) == true
+end
+
+function MinidoracatCleanerPicker:computeApplyAllowed()
+    return canEditSandbox(self.playerObj)
 end
 
 function MinidoracatCleanerPicker:onApply()
     local def = self.targetDef
-    if not def or not self.applyAllowed then
+    if not def then
+        return
+    end
+    if not refreshApplyPermission(self) then
+        Skin.notify(self.playerObj, self.applyButton.tooltip, "error")
         return
     end
     local live = getSandboxOptions()
     local fullName = Cleaner.MOD_ID .. "." .. def.key
-    -- set() 對未知選項名直接拋 IllegalArgumentException（SandboxOptions.java:572-583），
-    -- 先 getOptionByName（:568）守住（例如殘留 UI 撞上未載入本 MOD 沙盒宣告的存檔）
-    if not (live and live:getOptionByName(fullName)) then
+    local option = live and live:getOptionByName(fullName)
+    if not option then -- set 對未知選項會拋 IllegalArgumentException
         Skin.notify(self.playerObj, getText("IGUI_MinidoracatCleaner_PickerApplyFailed"), "error")
         return
     end
     local csv = table.concat(self.selectedValues, ",")
-    -- 本地立即生效：vanilla 沙盒面板同款（ISServerSandboxOptionsUI.lua:739）
-    live:set(fullName, csv)
     if isClient() then
-        -- MP：整份現值送 server（copy→sendToServer，vanilla :794-795,:773；
-        -- SandboxOptions.java:585 copyValuesFrom、:1107 sendToServer）。
-        -- server 端 receiveSandboxOptions 落盤並廣播全 client（GameServer.java:1693-1706）
+        observeSubmission()
+        if pendingKey then
+            Skin.notify(self.playerObj, getText("IGUI_MinidoracatCleaner_PickerPending"), "error")
+            return
+        end
+        local current = Cleaner.getOption(def.key)
+        if current == csv then
+            Skin.notify(self.playerObj, getText("IGUI_MinidoracatCleaner_PickerUnchanged"))
+            return
+        end
+        if current ~= self.loadedValue then
+            Skin.notify(self.playerObj, getText("IGUI_MinidoracatCleaner_PickerStale"), "error")
+            return
+        end
         local packet = SandboxOptions.new()
         packet:copyValuesFrom(live)
+        packet:set(fullName, csv)
         packet:sendToServer()
+        self.loadedValue = csv
+        pendingKey, pendingValue = def.key, csv
+        Events.OnTick.Add(observeSubmission)
+        Skin.notify(self.playerObj, getText("IGUI_MinidoracatCleaner_PickerSubmitted"))
+        return
     end
+    live:set(fullName, csv)
+    -- set 只改 Java。只回填這個選項，避免 toLua 覆蓋其他 MOD 的執行中設定。
+    option:toTable(SandboxVars)
     Skin.notify(self.playerObj,
         getText("IGUI_MinidoracatCleaner_PickerApplied", tostring(#self.selectedValues)), "ok")
 end
@@ -976,20 +1013,19 @@ end
 
 -- ============ 右鍵選單入口 ============
 
--- SP／debug／admin/moderator 限定（gate 模式抄 AdminContextMenu.lua:21-22）
+-- isAdmin 比對角色物件，可能漏掉有沙盒權限的 admin。只補清單入口，不擴大生成權限。
 local function onFillWorldMenu(player, context, worldobjects, test)
     if test then
         return
     end
     local isSP = not isClient() and not isServer()
-    local allowed = isSP or isDebugEnabled()
+    local canUseTools = isSP or isDebugEnabled()
         or (isClient() and (isAdmin() or getAccessLevel() == "moderator"))
-    if not allowed then
-        return
-    end
     local playerObj = getSpecificPlayer(player)
+    if not canUseTools and not canEditSandbox(playerObj) then return end
     context:addOption(getText("IGUI_MinidoracatCleaner_PickerOpen"),
         playerObj, MinidoracatCleanerPicker.open)
+    if not canUseTools then return end
     local square = nil
     for _, worldObject in ipairs(worldobjects) do
         square = worldObject:getSquare()

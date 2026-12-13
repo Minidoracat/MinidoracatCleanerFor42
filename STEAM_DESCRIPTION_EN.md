@@ -18,7 +18,7 @@ Sanitation service for the apocalypse: right-click to delete items from any cont
 [*] Select items in your inventory or a nearby container and right-click "Delete"; containers with items inside ask first
 [*] Auto-cleanup works out of the box and warns nearby players first
 [*] Admins can tune the limits in sandbox settings or switch auto-cleanup off
-[*] Right-click the ground to open the list manager and add items or animals
+[*] Right-click the ground to manage item and animal lists. In multiplayer, sandbox permission lets you open the manager and apply changes. Wait for the server to sync before applying another list.
 [/olist]
 
 [h2]✨ Features[/h2]

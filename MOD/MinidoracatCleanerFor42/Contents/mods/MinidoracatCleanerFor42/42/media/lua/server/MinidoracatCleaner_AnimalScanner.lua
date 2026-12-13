@@ -115,8 +115,9 @@ end
 
 local function warnBucket(bucket, now, scope, count, limit)
     local first = warned[bucket.key]
-    if not first then
-        warned[bucket.key] = now
+    -- 上輪額度可能在輪到這一組以前就用完，舊上限的警告不算新上限的預告。
+    if not first or first.limit ~= limit then
+        warned[bucket.key] = { at = now, limit = limit }
         -- 定向送給這個 bucket 所屬的玩家。bucket.x/y/z 是「該群第一隻動物」的位置，可能離
         -- 該玩家最遠到 AnimalScanRadius（預設 64）——遠超警告廣播半徑 30，
         -- 用廣播的話當事人反而收不到自己那則，動物卻照樣被清
@@ -133,7 +134,7 @@ local function warnBucket(bucket, now, scope, count, limit)
         return false
     end
     local interval = (tonumber(Cleaner.getOption("AnimalScanIntervalSeconds")) or Cleaner.DEFAULTS.AnimalScanIntervalSeconds) * 1000
-    return now - first >= interval
+    return now - first.at >= interval
 end
 
 local function candidateSort(a, b)
@@ -338,6 +339,12 @@ end
 -- 在真正 remove 前變成過期快照，重現本次要修的誤刪。單一 plan 大於 visit budget 時
 -- 無法同 tick 證明現存數 → fail-closed，本輪跳過並記 animal_recount_unprovable。
 local function processRemovals(budget)
+    if removalHead > #removalQueue then return end
+    local groups = Cleaner.getAnimalGroupSet()
+    local overrides = Cleaner.getAnimalLimitOverrides()
+    local globalOverrides = Cleaner.getAnimalGlobalLimitOverrides()
+    local defaultLimit = tonumber(Cleaner.getOption("MaxAnimalsPerGroup")) or Cleaner.DEFAULTS.MaxAnimalsPerGroup
+    local globalLimit = tonumber(Cleaner.getOption("MaxGlobalAnimalsPerGroup")) or 0
     local visitBudget = C.ANIMAL_VISITS_PER_TICK
     local zoneCache = nil
     local players = Cleaner.getActivePlayers()
@@ -351,7 +358,12 @@ local function processRemovals(budget)
             done = true
         else
             local plan = job.plans[job.planIndex]
-            if not plan then
+            local limit = job.isGlobal and (globalOverrides[job.group] or globalLimit)
+                or overrides[job.group] or defaultLimit
+            -- 管理員可能在兩批之間改清單。舊警告與舊額度不沿用，留待下次掃描。
+            if not plan or not (groups._allowAll or groups[job.group]) or limit ~= plan.limit then
+                warned[job.key] = nil
+                job.untried = job.removed == 0
                 done = true
             elseif #plan.list > C.ANIMAL_VISITS_PER_TICK then
                 -- 即使本 tick 還有部分 visit budget，也無法完整走完；不能跨 tick 攢驗證結果
