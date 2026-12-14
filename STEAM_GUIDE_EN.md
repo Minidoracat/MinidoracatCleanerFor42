@@ -156,7 +156,7 @@ Runaway rats, rabbits and chickens are a known B42 performance killer; this is w
 [*] [b]Search[/b]: by name or item ID, tick and add in bulk; override lists take a value.
 [*] [b]Bulk edit[/b]: bulk-edit values or remove entries in the current list.
 [*] [b]Hand-written keywords[/b]: kept as they are.
-[*] [b]Apply[/b]: if your protected item list contains Base.Log, add Base.Nails and click "Apply to sandbox". This takes effect immediately in singleplayer.
+[*] [b]Apply[/b]: for example, if your protected item list contains Base.Log, add Base.Nails and click "Apply to sandbox". This takes effect immediately in singleplayer.
 [*] [b]Multiplayer sync[/b]: "List submitted" does not confirm a save. Wait for the previous change to sync before applying another. If it stalls, copy your draft before reconnecting. If the list has changed, copy your draft, reopen the list and compare before reapplying your edits. Avoid simultaneous edits: the game sends the entire sandbox configuration.
 [*] [b]If saving fails[/b]: an identical list is not sent again. Back up the settings, fix the write problem, then check and save the sandbox options in the game's admin panel. Verify the file below.
 [*] [b]Server owners[/b]: after the next server restart, reconnect and check that Base.Log and Base.Nails are still listed. On a dedicated server, check ProtectList under MinidoracatCleanerFor42 in Server/YourServerName_SandboxVars.lua inside the server data folder. Stop the server and back up the file before editing it. Do not move it to Lua or mod_storage.
