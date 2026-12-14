@@ -3074,18 +3074,15 @@ for _, key in ipairs({ "AnimalLimitOverrides", "AnimalGlobalLimitOverrides" }) d
     runTicks(1)
     sandbox.AnimalScanIntervalSeconds = 0
     sandbox.AnimalGroupList = "*"
-    local warnBefore = countLogEvent("warn")
+    local warnBefore = countAnimalWarn()
     runTicks(2)
-    check(removed > 0 and #ANIMAL_REMOVED == removed and countLogEvent("warn") == warnBefore + 1,
+    check(removed > 0 and #ANIMAL_REMOVED == removed and countAnimalWarn() == warnBefore + 1,
         "移出清單再放回：舊警告作廢，先重新警告不直接移除：" .. key)
-    -- 排入後還沒刪就改上限：取消的 job 沒被嘗試，不可寫成「重數後全數受保護」
-    resetAnimalWarned()
-    seedAnimals({ { atype = "sow", count = 20 } })
-    runTicks(2)
-    local overBefore, removedBefore = countLogEvent("animal_protected_over"), #ANIMAL_REMOVED
+    -- 上面第 2 tick 剛排入、還沒刪的 job：這時改上限，取消的 job 沒被嘗試，不可寫成「重數後全數受保護」
+    local overBefore = countLogEvent("animal_protected_over")
     sandbox[key] = "pig=15"
     runTicks(1)
-    check(#ANIMAL_REMOVED == removedBefore and countLogEvent("animal_protected_over") == overBefore,
+    check(#ANIMAL_REMOVED == removed and countLogEvent("animal_protected_over") == overBefore,
         "排入後未刪即改上限：取消且不記 animal_protected_over：" .. key)
     sandbox[key] = nil
 end
