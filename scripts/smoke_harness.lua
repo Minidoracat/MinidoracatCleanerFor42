@@ -3048,6 +3048,47 @@ for _, change in ipairs({ "AnimalGroupList", "AnimalLimitOverrides", "AnimalGlob
         "清單變更後停止舊移除計畫：" .. change)
     sandbox[change] = nil
 end
+-- 改成另一個正數上限也要停手；移出清單再放回時舊警告作廢，下一輪先重新警告、不直接排入移除。
+-- 20 隻對上限 10 不到緊急倍數：第 1 輪警告、第 2 輪排入、第 3 輪起每 tick 刪 ANIMALS_PER_TICK。
+for _, key in ipairs({ "AnimalLimitOverrides", "AnimalGlobalLimitOverrides" }) do
+    local global = key == "AnimalGlobalLimitOverrides"
+    sandbox.MaxAnimalsPerGroup = global and 0 or 10
+    sandbox.MaxGlobalAnimalsPerGroup = global and 10 or 0
+    sandbox.AnimalGroupList = "*"
+    resetAnimalWarned()
+    seedAnimals({ { atype = "sow", count = 20 } })
+    runTicks(3)
+    local removed = #ANIMAL_REMOVED
+    sandbox[key] = "pig=15"
+    runTicks(1)
+    check(removed > 0 and #ANIMAL_REMOVED == removed, "改成另一個正數上限後停止舊移除計畫：" .. key)
+    sandbox[key] = nil
+    resetAnimalWarned()
+    seedAnimals({ { atype = "sow", count = 20 } })
+    runTicks(3)
+    removed = #ANIMAL_REMOVED
+    -- 取消那一 tick 不掃描（實機掃描間隔遠大於 tick）：清單在下次掃描前就改回，
+    -- 舊警告只能靠取消時清掉，不能靠掃描回收
+    sandbox.AnimalGroupList = "rat"
+    sandbox.AnimalScanIntervalSeconds = 1e9
+    runTicks(1)
+    sandbox.AnimalScanIntervalSeconds = 0
+    sandbox.AnimalGroupList = "*"
+    local warnBefore = countLogEvent("warn")
+    runTicks(2)
+    check(removed > 0 and #ANIMAL_REMOVED == removed and countLogEvent("warn") == warnBefore + 1,
+        "移出清單再放回：舊警告作廢，先重新警告不直接移除：" .. key)
+    -- 排入後還沒刪就改上限：取消的 job 沒被嘗試，不可寫成「重數後全數受保護」
+    resetAnimalWarned()
+    seedAnimals({ { atype = "sow", count = 20 } })
+    runTicks(2)
+    local overBefore, removedBefore = countLogEvent("animal_protected_over"), #ANIMAL_REMOVED
+    sandbox[key] = "pig=15"
+    runTicks(1)
+    check(#ANIMAL_REMOVED == removedBefore and countLogEvent("animal_protected_over") == overBefore,
+        "排入後未刪即改上限：取消且不記 animal_protected_over：" .. key)
+    sandbox[key] = nil
+end
 sandbox.MaxAnimalsPerGroup = 10
 sandbox.MaxGlobalAnimalsPerGroup = 0
 
@@ -4611,6 +4652,27 @@ check(#packets == 5 and packets[5][protectKey] == "Base.Pencil",
     "觀察回播後再有變更不鎖住其他清單")
 receive41("AnimalLimitOverrides", "")
 if #tickHandlers > oldTicks then tickHandlers[#tickHandlers]() end
+
+-- 別人先送出同一份草稿：提示同值後以現值為新基準，同窗續編可送；之後又被改走仍擋下
+local same = makePicker("items")
+same:applyTargetSelection({ key = "ProtectList", mode = "items" })
+same:upsertToken("Base.Saw")
+receive41("ProtectList", "Base.Pencil,Base.Saw")
+same:onApply()
+check(#packets == 5 and PICKER_HALO[#PICKER_HALO] == "IGUI_MinidoracatCleaner_PickerUnchanged",
+    "別人先送出同一份草稿時不重送")
+same:upsertToken("Base.Rope")
+oldTicks = #tickHandlers
+same:onApply()
+check(#packets == 6 and packets[6][protectKey] == "Base.Pencil,Base.Saw,Base.Rope",
+    "同值後以現值為新基準，同窗續編可送出")
+receive41("ProtectList", "Base.Pencil,Base.Saw,Base.Rope")
+if #tickHandlers > oldTicks then tickHandlers[#tickHandlers]() end
+same:upsertToken("Base.Nails")
+receive41("ProtectList", "Base.Pencil")
+same:onApply()
+check(#packets == 6 and PICKER_HALO[#PICKER_HALO] == "IGUI_MinidoracatCleaner_PickerStale",
+    "續編送出後清單又被別人改回時擋下舊草稿")
 
 isClient = realIsClient41
 isServer = realIsServer41

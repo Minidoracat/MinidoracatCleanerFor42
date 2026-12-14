@@ -839,7 +839,7 @@ end
 -- ============ 套用／複製 ============
 
 -- 與封包層守門一致：SandboxOptions 封包要求 Capability.SandboxOptions
--- （42.22.2／42.23 RC4 PacketTypes.java:417／427），UI gate 鏡射 ISAdminPanelUI.lua:226。
+-- （42.23.0 PacketTypes.java:427），UI gate 鏡射 ISAdminPanelUI.lua:226。
 local function canEditSandbox(playerObj)
     if not isClient() then return not isServer() end
     local role = playerObj and playerObj.getRole and playerObj:getRole()
@@ -875,6 +875,7 @@ function MinidoracatCleanerPicker:onApply()
         end
         local current = Cleaner.getOption(def.key)
         if current == csv then
+            self.loadedValue = current -- 草稿已與現值一致：之後的過期判定以它為基準
             Skin.notify(self.playerObj, getText("IGUI_MinidoracatCleaner_PickerUnchanged"))
             return
         end
