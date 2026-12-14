@@ -33,6 +33,7 @@ description=[*] [b]Animal limits[/b]: near players, server-wide and per farm
 description=[*] [b]Farm-safe[/b]: penned animals are left alone; can stop breeding without killing
 description=[*] [b]See who did it[/b]: who dropped an item, who placed furniture
 description=[*] [b]Cleanup log[/b]: every warning and cleanup is recorded
+description=[*] [b]Coins for cleanup[/b]: servers with Economy can pay Survivor Coins for deleting floor junk
 description=[/list]
 description=📖 [b]Details, sandbox options and FAQ:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817857742]Cleaner Mod Guide: Features, Settings & FAQ[/url]
 description=

@@ -8,7 +8,7 @@
 The mod on Steam Workshop:
 https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [list]
-[*] [b]Game version[/b]: Build 42.20.2+, singleplayer and multiplayer.
+[*] [b]Game version[/b]: Build 42.23.0+, singleplayer and multiplayer.
 [*] [b]UI languages[/b]: Traditional/Simplified Chinese, English, Japanese, Korean, Russian, Spanish, Portuguese, Turkish, French, Polish, German (please report any translation issues).
 [*] [b]Required mod[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url] on server and clients, listed before this mod in the server's Mods line.
 [/list]
@@ -113,6 +113,16 @@ Runaway rats, rabbits and chickens are a known B42 performance killer; this is w
 [*] [b]How[/b]: right-click furniture or a built object, "Who placed this", and the placer and time appear over your head.
 [*] [b]Traffic[/b]: kept on the server, sent only on request.
 [/list]
+=== 💰 Cleanup rewards (multiplayer, needs Economy)
+[list]
+[*] [b]What[/b]: on servers running [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3801482125]Minidoracat Economy[/url], players earn Survivor Coins for deleting junk on the floor with right-click "Delete". Off by default.
+[*] [b]Turning it on[/b]: enable "Pay cleanup rewards" in sandbox settings, then give the "Minidoracat Cleaner" source a daily budget in the Economy admin panel (new sources start at 0, which pays nothing).
+[*] [b]What counts[/b]: floor items the server has seen on the same tile for 30 minutes (adjustable). Favorites, placed objects, protected items, containers with items inside and items inside containers don't count; auto-cleanup and singleplayer never pay.
+[*] [b]Timer resets[/b]: moving an item to another tile restarts its timer, and so does a server restart.
+[*] [b]Amounts[/b]: by default 1 coin per item, up to 30 per player per day, resetting with Economy's daily reward; you can still delete after the cap.
+[*] [b]What you see[/b]: hover "Delete" to see the rules, what's left today and how many selected floor items count now; counting items get a green outline. After deleting, a notice says what you earned, or why not.
+[*] [b]Admin warnings[/b]: admins get a warning on join if Economy disabled this source, its daily budget is 0, Survivor Coins are off, or the server clock was changed so reward days don't line up.
+[/list]
 === 🧰 Cleanup log
 [list]
 [*] [b]File[/b]: <start time>_MinidoracatCleanerFor42.txt in Zomboid\Logs.
@@ -130,6 +140,8 @@ Runaway rats, rabbits and chickens are a known B42 performance killer; this is w
 [tr][td]moveable[/td][td]Servers: furniture pickup, place, scrap, repair, rotate[/td][/tr]
 [tr][td]build[/td][td]Servers: build[/td][/tr]
 [tr][td]sandbox_text[/td][td]Servers, at startup: a sandbox list entry is damaged or matches nothing[/td][/tr]
+[tr][td]reward[/td][td]Servers: cleanup reward results[/td][/tr]
+[tr][td]reward_error[/td][td]Servers: cleanup rewards paused or failed (once per place per boot)[/td][/tr]
 [/table]
 === 🧰 List manager
 {{img:06-picker-items.jpg}}
@@ -150,7 +162,7 @@ Runaway rats, rabbits and chickens are a known B42 performance killer; this is w
 [*] [b]Server owners[/b]: after the next server restart, reconnect and check that Base.Log and Base.Nails are still listed. On a dedicated server, check ProtectList under MinidoracatCleanerFor42 in Server/YourServerName_SandboxVars.lua inside the server data folder. Stop the server and back up the file before editing it. Do not move it to Lua or mod_storage.
 [/list]
 === ⚙️ Sandbox options and defaults
-Defaults: normal play almost never triggers cleanup, while bulk dumping is stopped at once. Each option is explained in game.
+Defaults: normal play almost never triggers it, malicious dumping is stopped at once. 28 options, each explained in game.
 [h3]General[/h3]
 [table]
 [tr][th]Option[/th][th]Default[/th][th]Notes[/th][/tr]
@@ -189,8 +201,14 @@ Lists take item IDs (Base.Log) or English names, separated by commas or semicolo
 [*] [b]Override format[/b]: like rat=20,rabbit=40, using group keys or English names.
 [*] [b]Override 0[/b]: that group is exempt, [b]not "zero allowed"[/b].
 [/list]
-[h3]Cleanup rewards (multiplayer, off by default)[/h3]
-Requires Minidoracat Economy and a daily budget for this mod in the Economy admin panel. By default, manually deleting an eligible floor item earns 1 coin, up to 30 per player per day. The item must stay on the same square for 30 real minutes. Set the amount or daily cap to 0 to stop payouts. Set the time threshold to 0 to skip the time check.
+[h3]Cleanup rewards (multiplayer)[/h3]
+[table]
+[tr][th]Option[/th][th]Default[/th][th]Notes[/th][/tr]
+[tr][td]Pay cleanup rewards[/td][td]Off[/td][td]Needs Minidoracat Economy; multiplayer only[/td][/tr]
+[tr][td]Coins per item[/td][td]1 (0–1000)[/td][td]0 = pay nothing[/td][/tr]
+[tr][td]Daily cap per player (coins)[/td][td]30 (0–100000)[/td][td]Resets with Economy's daily reward; 0 = no rewards[/td][/tr]
+[tr][td]Minimum time on the floor (real minutes)[/td][td]30 (0–1440)[/td][td]Same tile; keep it well below the restart interval; 0 = no check[/td][/tr]
+[/table]
 === ⚠️ Known limitations
 [list]
 [*] [b]Placement records[/b]:
@@ -203,9 +221,15 @@ Requires Minidoracat Economy and a daily budget for this mod in the Economy admi
 [*] [b]Workstations[/b]: items put into a workstation (e.g. drying rack) lose their last-mover record.
 [*] [b]Huge containers[/b]: with 20,000+ items in one container, a deletion may need a second press.
 [*] [b]List manager entry[/b]: always shows in singleplayer; no option to hide it yet.
+[*] [b]Cleanup reward timers[/b]: kept in server memory only, so they restart after a server restart; junk deleted right after a restart pays nothing.
 [*] [b]Multiplayer lists must be in English[/b]: every server restart damages non-English text (Chinese, accented letters, etc.) in sandbox text options, and the original is lost; this is a game limitation. Use item IDs, animal group keys or English names. Damaged entries or entries matching nothing are logged at startup, and admins with sandbox permission get a chat warning when they join.
 [/list]
 === ❓ FAQ
+[h3]Deleted junk but got no coins?[/h3]
+[list]
+[*] Check the notice after deleting: not on the floor long enough, daily cap reached, the server hasn't enabled it, or the admin hasn't set a budget in the Economy admin panel.
+[*] Items must lie on the floor first; deleting straight from a bag or container doesn't count.
+[/list]
 [h3]Can I turn off the debug features?[/h3]
 [list]
 [*] "Batch Spawn Animals" is hidden by default and separate from list management. In multiplayer, some admins may not see it even with "Show animal spawn debug menu" on. Use -debug in an isolated test game to show it. The server still requires AnimalCheats permission.

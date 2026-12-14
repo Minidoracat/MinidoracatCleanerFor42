@@ -30,6 +30,7 @@
 [*] [b]牧場は安全[/b]：囲いの動物は既定で対象外。繁殖だけ止めることもできます
 [*] [b]誰がやったか分かる[/b]：アイテムを捨てた人、家具を置いた人を確認できます
 [*] [b]整理ログ[/b]：警告と整理をすべて記録します
+[*] [b]ゴミ掃除でコイン[/b]：Economy 導入サーバーでは、床のゴミを削除するとサバイバーコインを受け取れます
 [/list]
 📖 [b]機能の詳細・サンドボックス設定・よくある質問：[/b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817857742]Cleaner Mod Guide: Features, Settings & FAQ[/url]（英語）
 

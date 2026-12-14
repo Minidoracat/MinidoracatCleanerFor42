@@ -8,7 +8,7 @@
 MOD 本體（Steam Workshop）：
 https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [list]
-[*] [b]支援版本[/b]：Build 42.20.2 以上，單機與多人皆可。
+[*] [b]支援版本[/b]：Build 42.23.0 以上，單機與多人皆可。
 [*] [b]介面語言[/b]：繁體中文／簡體中文／English／日本語／한국어／Русский／Español／Português／Türkçe／Français／Polski／Deutsch（翻譯有問題請回報）。
 [*] [b]前置 MOD[/b]：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]，伺服器與客戶端都要裝；伺服器 Mods 清單請把它排在本 MOD 之前。
 [/list]
@@ -113,6 +113,16 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [*] [b]怎麼查[/b]：右鍵家具或建築物選「查看放置紀錄」，頭上顯示放置者與時間。
 [*] [b]流量[/b]：紀錄存在伺服器，查詢時才回傳，平時不增加網路流量。
 [/list]
+=== 💰 清理獎勵（多人，需 Economy）
+[list]
+[*] [b]是什麼[/b]：多人伺服器裝了 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3801482125]Minidoracat Economy[/url] 時，玩家用右鍵「刪除」清掉地上的垃圾可以領倖存幣。預設關閉。
+[*] [b]服主怎麼開[/b]：沙盒設定打開「發放清理獎勵」，再到 Economy 管理台給「Minidoracat Cleaner」這個來源設每日發放額度（新來源預設 0，0 就不發）。
+[*] [b]哪些算[/b]：伺服器看到在同一格躺滿 30 分鐘（可調）的地上物品。最愛、擺放的物件、保護清單、裝著東西的容器、容器裡的物品都不算；自動清理與單機不發。
+[*] [b]重新計時[/b]：物品搬到別格會重新計時，伺服器重開後也從頭算。
+[*] [b]額度[/b]：預設每件 1 枚、每人每天最多 30 枚，和 Economy 的每日獎勵同時換日；額度用完照樣可以刪。
+[*] [b]看得到什麼[/b]：滑鼠移到「刪除」上，提示會寫規則、今天還剩多少、這次選的地上物品有幾件會計入，會計入的物品亮綠色外框；刪除後右上角通知領到多少，沒領到會說原因。
+[*] [b]服主提醒[/b]：Economy 關掉了這個來源、每日額度是 0、停用了倖存幣，或伺服器時鐘被調過讓獎勵日期對不上時，管理員進服會收到提醒。
+[/list]
 === 🧰 清理紀錄檔
 [list]
 [*] [b]檔名[/b]：<啟動時間>_MinidoracatCleanerFor42.txt，在 Zomboid 資料夾的 Logs 裡。
@@ -130,6 +140,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [tr][td]moveable[/td][td]多人伺服器：家具撿起、放下、拆解、修理、轉向[/td][/tr]
 [tr][td]build[/td][td]多人伺服器：建造完成[/td][/tr]
 [tr][td]sandbox_text[/td][td]多人伺服器開機時：沙盒清單有損毀或比對不到任何東西的項目[/td][/tr]
+[tr][td]reward[/td][td]多人伺服器：清理獎勵的發放結果[/td][/tr]
+[tr][td]reward_error[/td][td]多人伺服器：清理獎勵暫停或出錯（同一處每次開機只記一次）[/td][/tr]
 [/table]
 === 🧰 清單管理器
 {{img:06-picker-items-zh.jpg}}
@@ -150,7 +162,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [*] [b]服主核對[/b]：下次重開伺服器後，重新進服確認清單仍有 Base.Log 和 Base.Nails。專服設定在伺服器資料夾的 Server/伺服器名稱_SandboxVars.lua，查看 MinidoracatCleanerFor42 下的 ProtectList。手動修改前先停服、備份；不必把檔案移到 Lua 或 mod_storage。
 [/list]
 === ⚙️ 沙盒選項與預設值
-預設目標是「正常遊玩幾乎不會觸發、惡意傾倒立刻被擋」。遊戲內每項都有說明。
+預設目標是「正常遊玩幾乎不會觸發、惡意傾倒立刻被擋」。共 28 項，遊戲內每項都有說明。
 [h3]一般[/h3]
 [table]
 [tr][th]選項[/th][th]預設[/th][th]說明[/th][/tr]
@@ -189,8 +201,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [*] [b]覆寫寫法[/b]：如 rat=20,rabbit=40，群組填群組 key 或英文名稱。
 [*] [b]覆寫填 0[/b]：代表該群組不受這個上限管，[b]不是「一隻都不准」[/b]。
 [/list]
-[h3]清理獎勵（多人，預設關閉）[/h3]
-需要 Minidoracat Economy，且服主要在 Economy 管理台給本 MOD 每日額度。啟用後，手動刪除符合條件的地上物品，預設每件 1 枚倖存幣，每人每日最多 30 枚，物品需在同一格放滿 30 分鐘（現實時間）。金額或每日上限設為 0 就不發；落地門檻設為 0 則不檢查時間。
+[h3]清理獎勵（多人）[/h3]
+[table]
+[tr][th]選項[/th][th]預設[/th][th]說明[/th][/tr]
+[tr][td]發放清理獎勵[/td][td]關[/td][td]需要 Minidoracat Economy，只在多人生效[/td][/tr]
+[tr][td]每件獎勵（倖存幣）[/td][td]1（0–1000）[/td][td]0＝不發[/td][/tr]
+[tr][td]每人每日上限（倖存幣）[/td][td]30（0–100000）[/td][td]和 Economy 每日獎勵同時換日；0＝完全不發[/td][/tr]
+[tr][td]落地門檻（現實分鐘）[/td][td]30（0–1440）[/td][td]同一格躺滿才算，請設得遠小於伺服器重啟間隔；0＝不檢查[/td][/tr]
+[/table]
 === ⚠️ 已知限制
 [list]
 [*] [b]家具放置紀錄[/b]：
@@ -203,9 +221,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [*] [b]工作站[/b]：物品放進曬草架等工作站時，最後操作者紀錄會被清掉。
 [*] [b]極大容器[/b]：單一容器堆到兩萬件以上的極端情況，手動刪除可能要按第二次才刪得完。
 [*] [b]清單管理器選項[/b]：「清理系統：清單管理...」是設定工具，單機一律出現，目前沒有選項可以隱藏。
+[*] [b]清理獎勵的落地時間[/b]：伺服器只在記憶體記錄，重開後從頭算，剛重開時刪的垃圾不會發。
 [*] [b]多人伺服器的清單只能填英文[/b]：伺服器每次重開都會把沙盒文字設定裡的非英文字（中文、帶重音的字母等）損毀，原文找不回來，這是遊戲本身的限制。請填物品 ID、動物群組 key 或英文名稱；開機時發現損毀或比對不到任何東西的項目會寫進清理紀錄檔，並在有沙盒權限的管理員進服時於聊天室提醒。
 [/list]
 === ❓ 常見問題
+[h3]刪了垃圾沒領到倖存幣？[/h3]
+[list]
+[*] 先看刪除後右上角通知寫的原因：還沒躺滿、今天額度已滿、伺服器沒開這個功能，或服主還沒在 Economy 管理台設額度。
+[*] 物品要先在地上躺滿時間；從背包或容器裡直接刪不算。
+[/list]
 [h3]除錯功能可以關掉嗎？[/h3]
 [list]
 [*] 「批量生成動物」預設隱藏，和清單管理器分開授權。多人開啟「顯示動物生成除錯選單」後，部分管理員仍可能看不到；可在隔離測試環境用 -debug 顯示。伺服器仍會檢查 AnimalCheats 權限。

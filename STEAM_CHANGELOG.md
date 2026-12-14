@@ -1,18 +1,26 @@
-[h1]Minidoracat Cleaner for B42 42.22.2-0.11.2[/h1]
-[i]2026-11-27[/i]
+[h1]Minidoracat Cleaner for B42 42.23.0-0.12.1[/h1]
+[i]2026-12-14[/i]
 
 [b]English summary[/b]
 [list]
-[*] Fixed: in rare cases a cleanup notice could show a wrong "remaining" count, or notice colors and List Manager borders could look wrong. Never seen in testing; this is a preventive fix.
-[*] The cover image in the in-game mod list now shows real gameplay: a cluttered floor, the warning, then cleanup down to the cap.
+[*] Now supports Build 42.23.0: requires game version 42.23.0 or later and Minidoracat UI 42.23.0-0.24.0 or later. Settings, cleanup logs and reward data stay where they were, so nothing needs to be moved.
+[*] List manager: in singleplayer, applied lists take effect at once and show up when you reopen the window.
+[*] List manager: in multiplayer, admins with sandbox permission now see the right-click entry; permission is checked again before sending, and "submitted" is no longer shown as "applied".
+[*] Animal cleanup: changing a limit or removing a group mid-cleanup stops the old removal plan for that group.
 [/list]
 
 [h3]🔄 變更[/h3]
 [list]
-[*] [b]遊戲內 MOD 清單的封面換成實機畫面[/b]：改成自動清理的實際過程（滿地雜物 → 警告 → 清到上限），和工作坊的動態封面一致。
+[*] [b]改為支援 Build 42.23.0[/b]：需要 42.23.0 以上的遊戲版本與 Minidoracat UI 42.23.0-0.24.0 以上，單機與多人皆可。設定、清理紀錄與清理獎勵的資料位置都不變，升級不必搬檔。
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]少數情況下通知內容或外觀可能出錯[/b]：遊戲在少數時機會把前一次計算留下的數值帶進來，自動清理物品的通知可能因此多出不正確的「剩餘 N」，通知的顏色或清單管理器的外框也可能不對。現在不會再發生。實測沒有遇到，屬於預防性修正，設定不用改。
+[*] [b]清單管理器[/b]
+[list]
+[*] 單機套用後，清理器會立即使用新清單，重新開窗也看得到。
+[*] 修正多人遊戲中有沙盒權限卻找不到右鍵選單的問題。送出前會再確認權限。
+[*] 多人現在會分清楚「已送出」和「未送出」，不再提前顯示套用成功。若有人改過同一份清單，請先複製草稿、重開清單核對。
+[/list]
+[*] [b]動物清理[/b]：清理途中改了散養或全域上限，或把動物移出清理清單，清理器就會停用該群組的舊計畫，不再按舊設定繼續移除。
 [/list]
