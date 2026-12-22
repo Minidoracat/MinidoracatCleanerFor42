@@ -1,54 +1,48 @@
-[h1]🧹 Minidoracat Cleaner[/h1]
-[h3]By Minidoracat[/h3]
+[b]散らかったゴミをまとめて削除。たまりすぎたアイテムや増えすぎた動物は自動で片付けます。[/b]
+自動整理は初期設定でオンです。消えた物は元に戻せません。地面のアイテムは先に警告しますが、動物は上限の 2 倍を超えると警告なしで減らすことがあります。
 
-[hr][/hr]
+[img]https://images.steamusercontent.com/ugc/18020661520081047159/7DAA25E4A89CD7A476E8AE4306895DC02FC8AA2D/[/img]
+[i]同じアイテムが地面にたまりすぎると赤字で警告し、それでも多ければ超えた分だけ片付けます。[/i]
 
-終末世界の清掃隊です。どのコンテナでも右クリックでアイテムを削除でき、地面のゴミや増えすぎた動物は自動で整理します。
+必須：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]（サーバーと全プレイヤーに導入）｜シングル・マルチ両対応｜途中からの追加も削除もできます
 
-[h2]📦 必要なもの[/h2]
-[list]
-[*] 必須：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]。サーバーとクライアント両方に導入してください
-[*] Build 42 専用、シングル・マルチ両対応です。マルチはサーバー側での有効化が必要です
-[*] [b]途中追加・削除：[/b]どちらも可能
-[*] [b]対応言語：[/b]繁體中文、简体中文、English、日本語、한국어、Русский、Español、Português、Türkçe、Français、Polski、Deutsch（翻訳の問題はお知らせください）
-[/list]
+[h2]✨ 3 つのポイント[/h2]
+[h3]選んで右クリック、まとめて削除[/h3]
+[img]https://images.steamusercontent.com/ugc/13773141681405692019/3290A169F97DDACFF6A0BB311E0F4349DBBDA094/[/img]
+[i]右クリックで「選択した 33 個のアイテムを削除」→「33 個を削除」。[/i]
+バッグ、棚、車のトランク、地面のアイテムを一度に 100 個まで選んで削除できます。普通のアイテムはすぐに消えます。中身の入ったバッグを選ぶと確認が出ます。削除すると、中のお気に入りも一緒に消えます。
 
-[h2]🚀 クイックスタート[/h2]
+[h3]たまりすぎた地面のアイテムを自動で整理[/h3]
+1 マスずつ片付け、上限まで減ったら止まります。先に捨てた物も消えることがあります。森に自然にある枝や丸太は初期設定では別に数え、上限もずっとゆるやかです。
+
+[h3]増えすぎた動物にも対応[/h3]
+初期設定では、プレイヤーの近くで増えすぎたネズミ、ウサギ、ニワトリだけを減らし、囲いの中の動物は対象外です。牧場も管理でき、生きている動物を殺さずに繁殖だけ抑えることもできます。
+
+[h2]🚀 はじめ方[/h2]
 [olist]
-[*] インベントリや近くのコンテナでアイテムを選び、右クリック「削除」。中身の入った容器は先に確認します
-[*] 自動整理は導入するだけで動き、超過時は近くのプレイヤーにまず警告します
-[*] 管理者はサンドボックス設定で上限を調整したり、自動整理をオフにできます
-[*] 地面を右クリックしてアイテムや動物のリストを管理できます。マルチプレイではサンドボックス設定の権限があれば、リストを開いて適用できます。送信後はサーバーとの同期をお待ちください。
+[*] [b]アイテムを削除：[/b]インベントリや近くのコンテナで選び、右クリック →「選択した N 個のアイテムを削除」
+[*] [b]自動整理：[/b]導入するだけで動きます。手動削除だけ使うなら、サンドボックス設定で「アイテム整理を有効化」と「動物整理を有効化」をオフにします
+[*] [b]上限を変える：[/b]サンドボックス設定の「Minidoracat クリーナー」の各ページで調整
+[*] [b]アイテムを保護：[/b]地面を右クリック →「クリーナー：リスト管理…」→「保護アイテム一覧」→ 検索してチェック →「チェックを追加（N）」→「サンドボックスへ適用」（マルチではサンドボックスの権限が必要）
 [/olist]
 
-[h2]✨ 主な機能[/h2]
-[list]
-[*] [b]どのコンテナでも削除[/b]：バックパック、棚、トランク、地面で右クリック削除
-[*] [b]地面の山を自動整理[/b]：まず警告し、新しく捨てられた山から整理します
-[*] [b]ゴミと風景を区別[/b]：森の自然な枝や草は誤って整理されません
-[*] [b]動物の上限[/b]：プレイヤー周辺、サーバー全体、農場ごとに設定できます
-[*] [b]牧場は安全[/b]：囲いの動物は既定で対象外。繁殖だけ止めることもできます
-[*] [b]誰がやったか分かる[/b]：アイテムを捨てた人、家具を置いた人を確認できます
-[*] [b]整理ログ[/b]：警告と整理をすべて記録します
-[*] [b]ゴミ掃除でコイン[/b]：Economy 導入サーバーでは、床のゴミを削除するとサバイバーコインを受け取れます
-[/list]
-📖 [b]機能の詳細・サンドボックス設定・よくある質問：[/b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817857742]Cleaner Mod Guide: Features, Settings & FAQ[/url]（英語）
+[h2]❓ よくある質問[/h2]
+[b]地面に置いた物も片付けられますか？[/b]「置く」で置いた物、お気に入り、中身の入った容器は自動では片付けません。捨てた物も、初期設定では同じ種類が 100 個を超えてたまったときだけです。
+[b]ニワトリが消えたのはなぜですか？[/b]動物の囲いから 2 マスより離れ、鶏小屋にも属していないニワトリは放し飼いとして数えられ、近くに増えすぎると減らされます。囲いに入れれば放し飼いには数えません。名前を付けた動物は消えません。
+[b]「削除」が出ないのはなぜですか？[/b]お気に入りや装備中・着用中のアイテムは直接削除できません。マルチでは「手動削除を許可」がオンか、サーバー管理者に確認してください。
+[b]間違えて削除したら元に戻せますか？[/b]戻せません。自動整理で消えた物も同じです。バッグを削除する前に、残したい物を取り出してください。
 
-[h2]🔗 Minidoracat の MOD 一覧[/h2]
-すべての MOD を[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 全シリーズ コレクション[/url]にまとめています。必要なものを選んでサブスクライブしてください。
+[h2]➕ ほかにもあります[/h2]
+アイテムにカーソルを合わせると、最後に捨てた人や動かした人が分かります；マルチでは家具を右クリックして「設置記録を見る」；警告・整理・削除はログに残ります；動物の上限はサーバー全体、牧場ごと、種類ごとにも設定できます。
+📖 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817857742]詳しい説明：すべてのサンドボックス設定、牧場の設定、リスト管理、清掃報酬[/url]（英語）
 
-[h2]💬 フィードバック＆コミュニティ[/h2]
-[list]
-[*] [url=https://github.com/Minidoracat/MinidoracatCleanerFor42/issues]GitHub Issues[/url]
-[*] [url=https://discord.gg/Gur2V67]Discord[/url]
-[/list]
+[h2]📦 任意MODと対応言語[/h2]
+[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3801482125]Minidoracat Economy[/url]：マルチサーバーに入れると、地面のゴミを削除したプレイヤーにサバイバーコインを配れます。サーバー管理者が有効にする必要があります。
+対応言語：繁體中文、简体中文、English、日本語、한국어、Русский、Español、Português、Türkçe、Français、Polski、Deutsch（翻訳の問題はお知らせください）
 
-[h2]☕ 作者を応援[/h2]
-役に立ったら、このページに 👍 と GitHub に ⭐ をお願いします。より多くのプレイヤーに届きやすくなります。
-MOD は永久に無料、ソースは GitHub で公開しています。気に入ったらコーヒー 1 杯分の支援を。サーバー運営と MOD 開発に使います。
-[url=https://ko-fi.com/minidoracat][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_kofi.png[/img][/url] [url=https://github.com/Minidoracat/MinidoracatCleanerFor42][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_github.png[/img][/url]
-
-[b]#cleaner #trash #performance #server #animals #Minidoracat[/b]
+🔗 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 全シリーズ[/url]｜[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]作者のサーバーのMODコレクション[/url]（台湾ホスト・PVE 専用）
+💬 [url=https://github.com/Minidoracat/MinidoracatCleanerFor42/issues]不具合の報告（GitHub）[/url]｜[url=https://discord.gg/Gur2V67]Discord[/url]
+☕ 役に立ったら、このページで 👍 をお願いします。MODはずっと無料です。[url=https://ko-fi.com/minidoracat]コーヒーをおごる[/url]こともできます。
 
 Workshop ID: 3779823349
 Mod ID: MinidoracatCleanerFor42

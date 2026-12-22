@@ -1,0 +1,6 @@
+gif/floor-sweep-en.gif
+gif/delete-pile-en.gif
+gif/flock-en.gif
+gif/tooltip-en.jpg
+en/06-picker-items.jpg
+en/07-picker-override.jpg

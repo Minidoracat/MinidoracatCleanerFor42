@@ -13,26 +13,28 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [*] [b]Required mod[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url] on server and clients, listed before this mod in the server's Mods line.
 [/list]
 [olist]
-[*] [b]Delete[/b]: select items (multi-select works), right-click "Delete"; containers with items inside ask first.
-[*] [b]Auto-cleanup[/b]: on by default; warning first, cleanup only if still over at the next check.
-[*] [b]Admins[/b]: sandbox settings (new game, hosting, or admin panel), pages "Minidoracat Cleaner - General / Items / Animals / Rewards".
-[*] [b]Lists[/b]: right-click the ground, "Cleaner: List Manager...".
+[*] [b]Delete[/b]: select items (multi-select works), right-click "Delete". Deletions cannot be undone.
+[*] [b]Auto-cleanup[/b]: on by default; items and animals it removes cannot be recovered. For manual deletion only, turn off "Enable item cleanup" and "Enable animal cleanup".
+[*] [b]Admins[/b]: sandbox settings (new game, hosting, or admin panel), pages "Minidoracat Cleaner - General / Items / Animals / Rewards". In singleplayer, set them when you create the save: the game has no screen for changing the sandbox options of an existing singleplayer save, where only the seven lists in the list manager can still be edited.
+[*] [b]Lists[/b]: right-click the ground, "Cleaner: List Manager...". Search and tick items or animals, click "Add checked (N)", then "Apply to sandbox".
 [/olist]
 === 🧰 Manual deletion
-{{img:01-ctx-delete.jpg}}
+{{img:delete-pile-en.gif}}
+[i]Right-click "Delete 33 selected items", then "Delete (33)". It asks first because one backpack still holds items; deleting a bag also deletes everything inside it, including favorites.[/i]
 [list]
 [*] [b]Where[/b]: anything within reach — inventory (nested bags too), cabinets, trunks and other vehicle containers, floor items.
 [*] [b]Safehouses[/b]: safehouse loot permissions apply in multiplayer.
-[*] [b]Cannot be deleted[/b]: favorites and items equipped, worn or on the hotbar/belt. With only these selected there is no "Delete" option; mixed with other items, you are told how many are skipped.
-[*] [b]Limit[/b]: up to 100 items per deletion; select more and you are told how many are left this time.
+[*] [b]Before deleting a bag[/b]: everything inside goes with it, favorites included. Take out what you want to keep first.
+[*] [b]Cannot be deleted directly[/b]: favorites and items equipped, worn or on the hotbar/belt. With only these selected there is no "Delete" option.
+[*] [b]Limit[/b]: up to 100 selected items per deletion; items inside containers are not counted.
 [/list]
 [h3]Confirmation[/h3]
-{{img:02-confirm-contains.jpg}}
+{{img:confirm-dialog-en.jpg}}
 [list]
-[*] [b]When it asks[/b]: ordinary items are deleted right away, with no dialog; if you selected favorites, equipped items, or more than 100 items, a notification at the top right says how many are not deleted this time. Only a container that still holds items, or a capsule loaded with a vehicle or animal, opens the dialog, which lists what is deleted (one line per item name; past 8 lines it says how many more kinds and items).
-[*] [b]Does not block play[/b]: the dialog opens next to your mouse and does not darken the screen. With a mouse you can still attack and aim while it is open, so deal with the zombie first and answer it after. If what the dialog lists has changed when you press Delete (for example, you put a capsule into a bag you are deleting), the deletion is checked again: you are asked again if it still needs confirming; if only ordinary items are left, they are deleted right away.
-[*] [b]Containers with items[/b]: if a selected container still holds items (parcel, bag, key ring with keys…), its line says how many are deleted with it.
-[*] [b]Empty key rings[/b]: can be deleted.
+[*] [b]Ordinary items[/b]: deleted right away, with no dialog and no undo; so are empty key rings.
+[*] [b]When it asks[/b]: when you picked a container that still holds items (parcel, bag, key ring with keys…) or a capsule loaded with a vehicle or animal. The dialog lists what is deleted, and a container's line says how many items go with it; there is one line per item name, and past 8 lines it says how many more kinds and items.
+[*] [b]Items left out[/b]: if you selected favorites, equipped items, or more than 100 items, the dialog says how many are not deleted this time. If no dialog appears, a notification at the top right says so instead.
+[*] [b]Does not block play[/b]: with a mouse you can still attack and aim while the dialog is open. If what the dialog lists has changed when you press Delete (for example, you put a capsule into a bag you are deleting), the deletion is checked again: you are asked again if it still needs confirming; if only ordinary items are left, they are deleted right away.
 [*] [b]Loaded capsules[/b]: with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3820790323]Pack & Throw[/url] installed, if the selection (bags included) holds a loaded capsule or Pal Sphere, a second dialog names them after you press Delete. Only pressing Delete in both deletes; Cancel in the second keeps the whole selection. The second dialog also appears when a bag holds too many items to check completely.
 [/list]
 [h3]Multiplayer and logging[/h3]
@@ -45,35 +47,31 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [list]
 [*] [b]Scope[/b]: ground items only, counted per item type.
 [*] [b]Two limits[/b]: per chunk (8×8 tiles) and per player's scan area; exceeding either triggers it.
-[*] [b]Detected on drop[/b]: items are queued for checking as they land; periodic scans are the backstop.
+[*] [b]Noted on drop[/b]: dropping items marks the chunk for an extra check 60 seconds after the last drop. A regular scan may find the excess sooner.
 [*] [b]Never auto-cleaned[/b]: favorites, items set down with "Place Item", containers holding items, the protected list.
 [/list]
 [h3]Warning first[/h3]
-{{img:03-warn.jpg}}
+{{img:floor-sweep-en.gif}}
+[i]Too many tin cans: a red warning first. If there are still too many, the excess is removed and green text says how many. The limit was set very low for this demo.[/i]
 [list]
-[*] [b]Warning[/b]: red overhead text, chat message and sound for nearby players.
-[*] [b]Cleanup[/b]: only if still over at the next scan.
-[*] [b]Done[/b]: a green notice and an inventory panel refresh.
-[/list]
-{{img:04-cleaned.jpg}}
-[h3]Newest pile first[/h3]
-[list]
-[*] Removed pile by pile (per tile), newest drop first.
-[*] Items that were already there stay.
+[*] [b]Warning[/b]: red overhead text, a chat message and a sound.
+[*] [b]Who gets it[/b]: chunk warnings go to every player within 30 tiles of the chunk's center; scan-area warnings go only to that player.
+[*] [b]Cleanup[/b]: only if still over at the next scan. It cannot be undone.
+[*] [b]What goes first[/b]: piles are cleared one tile at a time until the excess is gone. Older drops can be removed too; they are not guaranteed to stay.
 [/list]
 [h3]Junk vs. scenery[/h3]
 [list]
 [*] [b]Player drops[/b]: items players dropped this playthrough use the normal limits.
 [*] [b]Natural and old items[/b]: natural branches, logs and grass, and anything lying there before the mod was installed, have no dropper record and use separate high-tolerance limits.
 [*] [b]Counted separately[/b]: 100 natural logs + 150 dumped = only excess among the 150 is cleaned.
+[*] [b]With "Track who dropped and handled items" off[/b]: the mod can't tell who dropped what, so only items on the "High Tolerance Item List" use the higher limits. Other natural and old items follow the normal limits and are cleaned sooner.
 [/list]
 === 🧰 Animal population control
-Runaway rats, rabbits and chickens are a known B42 performance killer; this is what it is for.
 [h3]Three limits[/h3]
 [table]
 [tr][th]Limit[/th][th]Counts[/th][/tr]
 [tr][td]Near players[/td][td]Per group within each player's scan radius[/td][/tr]
-[tr][td]Server-wide[/td][td]All loaded free-roaming animals, even far from players[/td][/tr]
+[tr][td]Server-wide[/td][td]All loaded free-roaming animals, both near players and far away[/td][/tr]
 [tr][td]Per farm[/td][td]One set of connected animal zones[/td][/tr]
 [/table]
 [list]
@@ -81,27 +79,34 @@ Runaway rats, rabbits and chickens are a known B42 performance killer; this is w
 [*] [b]Which animals[/b]: default rats, mice, rabbits, chickens; "Cleanable animal groups" accepts * or all for every animal, including other mods'.
 [/list]
 [h3]Warnings and removal[/h3]
+{{img:flock-en.gif}}
+[i]Too many chickens outside a pen: the 17 over the limit are removed and green text says how many remain nearby. The limit was set very low for this demo; there were more than twice as many chickens, so no warning came first.[/i]
 [list]
-[*] [b]Near-player cap[/b]: warns that player first and removes if still over next check, wild animals and babies first.
+[*] [b]Usually a warning first[/b]: near-player and farm caps warn, then remove the excess if still over at the next check.
+[*] [b]Sometimes no warning[/b]: above twice the cap, removal can start right away. The near-player cap is 50 by default, so a group of more than 100 can be removed without warning.
+[*] [b]No undo[/b]: removed animals cannot be recovered. Name the ones you want to keep; named animals are never removed.
+[*] [b]Near players, who goes first[/b]: wild animals and babies.
 [*] [b]Server-wide cap[/b]: no warning, log only.
-[*] [b]Batches[/b]: max 3 removals per game tick, so big cleanups run in batches; the notice shows how many remain nearby.
+[*] [b]Batches[/b]: max 3 removals per game tick, so big cleanups run in batches.
 [/list]
 [h3]Farm-safe[/h3]
 [list]
-[*] [b]Not free-roaming[/b]: animals in or next to an animal zone, or belonging to a hutch.
+[*] [b]Not free-roaming[/b]: animals in an animal zone, within two tiles of one, or belonging to a hutch.
 [*] [b]Farms off by default[/b]: farm caps default to 0.
 [*] [b]Farm removal[/b]: skips animals inside hutches and takes geriatric animals first, then babies.
-[*] [b]Protected[/b]: named, on a hook, leashed, held or in a vehicle — never counted or touched.
+[*] [b]Protected[/b]: animals that are named, on a hook, leashed, held or in a vehicle are never removed by any removal cap.
+[*] [b]Still count toward breeding[/b]: with a farm breeding cap on, named animals still take up places (except geriatric ones), and their pregnancies may be ended.
 [/list]
 [h3]Gentle mode[/h3]
 [list]
-[*] [b]How[/b]: set only the breeding cap, leave farm removal at 0.
-[*] [b]Result[/b]: farms stop growing, nothing dies.
-[*] [b]Over the cap[/b]: the newest pregnancies end and newest fertilised eggs become ordinary eggs; those closest to birth stay.
+[*] [b]How[/b]: set only the breeding cap; leave the farm removal cap at 0 and clear its override list too.
+[*] [b]Result[/b]: farms stop growing, and no live animals are removed for it.
+[*] [b]Over the cap[/b]: the newest fertilised eggs become ordinary eggs first; if that isn't enough, the newest pregnancies end. Those closest to birth stay.
 [*] [b]Geriatric animals don't count[/b]: they can't breed and will soon die of old age; leaving them out lets the farm raise young to replace them, so it may briefly hold a few extra old animals.
 [/list]
 === 🧰 Who dropped it, who placed it
-{{img:05-tooltip.jpg}}
+{{img:tooltip-en.jpg}}
+[i]Hover over an item to see who last dropped or moved it.[/i]
 [h3]Item tooltip[/h3]
 [list]
 [*] [b]What it shows[/b]: the last dropper and the last player who moved it between containers.
@@ -111,14 +116,15 @@ Runaway rats, rabbits and chickens are a known B42 performance killer; this is w
 [h3]Placement record (multiplayer)[/h3]
 [list]
 [*] [b]How[/b]: right-click furniture or a built object, "Who placed this", and the placer and time appear over your head.
-[*] [b]Traffic[/b]: kept on the server, sent only on request.
+[*] [b]Nothing found[/b]: see "Known limitations".
 [/list]
-=== 💰 Cleanup rewards (multiplayer, needs Economy)
+=== 🧰 Cleanup rewards (multiplayer, needs Economy)
 [list]
 [*] [b]What[/b]: on servers running [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3801482125]Minidoracat Economy[/url], players earn Survivor Coins for deleting junk on the floor with right-click "Delete". Off by default.
 [*] [b]Turning it on[/b]: enable "Pay cleanup rewards" in sandbox settings, then give the "Minidoracat Cleaner" source a daily budget in the Economy admin panel (new sources start at 0, which pays nothing).
 [*] [b]What counts[/b]: floor items the server has seen on the same tile for 30 minutes (adjustable). Favorites, placed objects, protected items, containers with items inside and items inside containers don't count; auto-cleanup and singleplayer never pay.
-[*] [b]Timer resets[/b]: moving an item to another tile restarts its timer, and so does a server restart.
+[*] [b]Timer resets[/b]: moving an item to another tile restarts its timer, and so does a server restart; junk deleted right after a restart pays nothing.
+[*] [b]With "Enable item cleanup" off[/b]: the server stops its regular floor scans and only remembers items dropped from the main inventory, so other items may earn nothing even after the full time. Set the minimum time on the floor to 0 to skip the time check.
 [*] [b]Amounts[/b]: by default 1 coin per item, up to 30 per player per day, resetting with Economy's daily reward; you can still delete after the cap.
 [*] [b]What you see[/b]: hover "Delete" to see the rules, what's left today and how many selected floor items count now; counting items get a green outline. After deleting, a notice says what you earned, or why not.
 [*] [b]Admin warnings[/b]: admins get a warning on join if Economy disabled this source, its daily budget is 0, Survivor Coins are off, or the server clock was changed so reward days don't line up.
@@ -153,22 +159,23 @@ Runaway rats, rabbits and chickens are a known B42 performance killer; this is w
 [h3]Using it[/h3]
 {{img:07-picker-override.jpg}}
 [list]
-[*] [b]Search[/b]: by name or item ID, tick and add in bulk; override lists take a value.
+[*] [b]Search and tick[/b]: search by name or item ID and click results to tick them; override lists take a value.
+[*] [b]Add to the list[/b]: then click "Add checked (N)" to put them in the current list. If you only tick them and apply, nothing is protected.
 [*] [b]Bulk edit[/b]: bulk-edit values or remove entries in the current list.
 [*] [b]Hand-written keywords[/b]: kept as they are.
-[*] [b]Apply[/b]: for example, if your protected item list contains Base.Log, add Base.Nails and click "Apply to sandbox". This takes effect immediately in singleplayer.
+[*] [b]Apply[/b]: nothing changes until you click "Apply to sandbox"; in singleplayer it takes effect immediately. For example, if your protected item list contains Base.Log, tick Base.Nails, click "Add checked (1)", then "Apply to sandbox".
 [*] [b]Multiplayer sync[/b]: "List submitted" does not confirm a save. Wait for the previous change to sync before applying another. If it stalls, copy your draft before reconnecting. If the list has changed, copy your draft, reopen the list and compare before reapplying your edits. Avoid simultaneous edits: the game sends the entire sandbox configuration.
 [*] [b]1/2/5-minute days on a dedicated server[/b]: game clients cannot represent these day lengths (DayLength 28–30 in the settings file), so applying from the list manager or the game's admin panel also changes the day length. Copy the list instead, stop the server, back up and edit the settings file directly.
 [*] [b]If saving fails[/b]: an identical list is not sent again. Back up the settings, fix the write problem, then check and save the sandbox options in the game's admin panel. Verify the file below.
 [*] [b]Server owners[/b]: after the next server restart, reconnect and check that Base.Log and Base.Nails are still listed. On a dedicated server, check ProtectList under MinidoracatCleanerFor42 in Server/YourServerName_SandboxVars.lua inside the server data folder. Stop the server and back up the file before editing it. Do not move it to Lua or mod_storage.
 [/list]
 === ⚙️ Sandbox options and defaults
-Defaults: normal play almost never triggers it, malicious dumping is stopped at once. 28 options, each explained in game.
+The default limits are meant to leave normal play alone; cleanup starts only when a limit is exceeded. 28 options, each explained in game.
 [h3]General[/h3]
 [table]
 [tr][th]Option[/th][th]Default[/th][th]Notes[/th][/tr]
 [tr][td]Allow manual deletion[/td][td]On[/td][td]Regular players can delete in multiplayer[/td][/tr]
-[tr][td]Track who dropped and handled items[/td][td]On[/td][td]Off = no tracking[/td][/tr]
+[tr][td]Track who dropped and handled items[/td][td]On[/td][td]Off = no tracking, and natural and old items follow the normal limits; see "Ground pile auto-cleanup"[/td][/tr]
 [tr][td]Show animal spawn debug menu[/td][td]Off[/td][td]Adds "Batch Spawn Animals", a cheat tool for testing limits[/td][/tr]
 [/table]
 [h3]Items[/h3]
@@ -177,8 +184,8 @@ Defaults: normal play almost never triggers it, malicious dumping is stopped at 
 [tr][td]Enable item cleanup[/td][td]On[/td][td]Master switch; off = no scanning[/td][/tr]
 [tr][td]Per-Chunk Floor Item Limit (Normal)[/td][td]100[/td][td]Player drops only; 0 disables[/td][/tr]
 [tr][td]Scan Area Floor Item Limit (Normal)[/td][td]400[/td][td]Same, per scan area[/td][/tr]
-[tr][td]Per-Chunk Limit (High Tolerance)[/td][td]300[/td][td]0 = never clean[/td][/tr]
-[tr][td]Scan Area Limit (High Tolerance)[/td][td]2000[/td][td]Same[/td][/tr]
+[tr][td]Per-Chunk Limit (High Tolerance)[/td][td]300[/td][td]0 = turns off this limit only[/td][/tr]
+[tr][td]Scan Area Limit (High Tolerance)[/td][td]2000[/td][td]0 = turns off this limit only; set both to 0 to keep high-tolerance items from being auto-cleaned[/td][/tr]
 [tr][td]High Tolerance Item List[/td][td]Empty[/td][td]Always use high-tolerance limits[/td][/tr]
 [tr][td]Protected item list[/td][td]Empty[/td][td]Never auto-cleaned[/td][/tr]
 [tr][td]Item scan radius[/td][td]80 (16–128)[/td][td]Squares around each player[/td][/tr]
@@ -198,7 +205,7 @@ Lists take item IDs (Base.Log) or English names, separated by commas or semicolo
 [tr][td]Animal scan interval[/td][td]10 s (5–600)[/td][td]Free-roaming checks, confirmations, farm removal; breeding runs on game time, a few checks per game hour[/td][/tr]
 [/table]
 [list]
-[*] [b]Cap 0[/b]: off.
+[*] [b]Cap 0[/b]: off, except for groups with a value above 0 in the override list.
 [*] [b]Override format[/b]: like rat=20,rabbit=40, using group keys or English names.
 [*] [b]Override 0[/b]: that group is exempt, [b]not "zero allowed"[/b].
 [/list]
@@ -222,14 +229,14 @@ Lists take item IDs (Base.Log) or English names, separated by commas or semicolo
 [*] [b]Workstations[/b]: items put into a workstation (e.g. drying rack) lose their last-mover record.
 [*] [b]Huge containers[/b]: with 20,000+ items in one container, a deletion may need a second press.
 [*] [b]List manager entry[/b]: always shows in singleplayer; no option to hide it yet.
-[*] [b]Cleanup reward timers[/b]: kept in server memory only, so they restart after a server restart; junk deleted right after a restart pays nothing.
-[*] [b]Multiplayer lists must be in English[/b]: every server restart damages non-English text (Chinese, accented letters, etc.) in sandbox text options, and the original is lost; this is a game limitation. Use item IDs, animal group keys or English names. Damaged entries or entries matching nothing are logged at startup, and admins with sandbox permission get a chat warning when they join.
+[*] [b]Multiplayer lists must be in English[/b]: every server restart damages non-English text (Chinese, accented letters, etc.) in sandbox text options, and the original is lost. Use item IDs, animal group keys or English names. Damaged entries or entries matching nothing are logged at startup, and admins with sandbox permission get a chat warning when they join.
 [/list]
 === ❓ FAQ
 [h3]Deleted junk but got no coins?[/h3]
 [list]
 [*] Check the notice after deleting: not on the floor long enough, daily cap reached, the server hasn't enabled it, or the admin hasn't set a budget in the Economy admin panel.
 [*] Items must lie on the floor first; deleting straight from a bag or container doesn't count.
+[*] With "Enable item cleanup" off, only items dropped from the main inventory are timed; see "Cleanup rewards".
 [/list]
 [h3]Can I turn off the debug features?[/h3]
 [list]
@@ -249,12 +256,12 @@ Lists take item IDs (Base.Log) or English names, separated by commas or semicolo
 [/list]
 [h3]Only right-click delete, no auto-cleanup?[/h3]
 [list]
-[*] Turn off "Enable item cleanup" and "Enable animal cleanup".
+[*] Turn off "Enable item cleanup" and "Enable animal cleanup". In singleplayer, do it when you create the save; see "Quick start".
 [/list]
 [h3]Players don't see "Delete"?[/h3]
 [list]
 [*] In multiplayer check "Allow manual deletion".
-[*] Favorites and equipped/worn items never show it.
+[*] It does not appear if you only selected favorites and equipped/worn items.
 [/list]
 [h3]Want some items always cleaned (e.g. pinecones from chopping trees)?[/h3]
 [list]
@@ -270,13 +277,14 @@ Lists take item IDs (Base.Log) or English names, separated by commas or semicolo
 [/list]
 [h3]Why were my chickens removed?[/h3]
 [list]
-[*] Outside an animal zone they are free-roaming and use the near-player cap.
-[*] Name them, keep them in a zone, or set chicken=0 in the override.
+[*] Chickens more than two tiles outside an animal zone that don't belong to a hutch are free-roaming and use the near-player cap; they also count toward the server-wide cap if it is on.
+[*] To protect them, name them or keep them in a zone.
+[*] To exempt all chickens, set chicken=0 in the override list of every removal cap you have turned on.
 [/list]
 [h3]Why does my farm have more animals than the breeding cap?[/h3]
 [list]
-[*] Geriatric animals don't count toward it: they can't breed and will soon die of old age, and counting them would leave a full farm with no young to replace them until it dies out.
-[*] For a hard ceiling, also set the farm removal cap; it removes geriatric animals first.
+[*] Geriatric animals don't count toward it; see Gentle mode in "Animal population control".
+[*] To bring numbers down, also set the farm removal cap; it removes geriatric animals first. Protected animals and animals inside hutches stay.
 [/list]
 === 💬 Reporting
 [list]

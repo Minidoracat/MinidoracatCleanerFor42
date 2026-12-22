@@ -1,54 +1,48 @@
-[h1]🧹 Minidoracat Cleaner[/h1]
-[h3]By Minidoracat[/h3]
+[b]地上的垃圾一次刪光，堆太多的雜物和繁殖失控的動物會自動清掉。[/b]
+自動清理預設開啟，清掉就救不回來。地上的東西會先警告；動物超過上限的兩倍時，可能不警告就直接清掉。
 
-[hr][/hr]
+[img]https://images.steamusercontent.com/ugc/18020661520081047159/7DAA25E4A89CD7A476E8AE4306895DC02FC8AA2D/[/img]
+[i]同一種東西在地上堆太多，先跳紅字警告，還是太多才清掉多的。[/i]
 
-末日世界的清潔隊：任何容器都能右鍵刪除物品，地上堆積的垃圾和繁殖失控的動物會自動清理。
+必裝：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]（伺服器和玩家都要裝）｜單人、多人都能用｜中途加入、移除都可以
 
-[h2]📦 需要安裝[/h2]
-[list]
-[*] 必裝：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]，伺服器與客戶端都要裝
-[*] Build 42 專用，單機與多人皆可；多人需由伺服器啟用
-[*] [b]中途加入／移除：[/b]都可以
-[*] [b]介面語言：[/b]繁體中文、简体中文、English、日本語、한국어、Русский、Español、Português、Türkçe、Français、Polski、Deutsch（翻譯有問題請回報）
-[/list]
+[h2]✨ 三個重點[/h2]
+[h3]選起來，右鍵一次刪光[/h3]
+[img]https://images.steamusercontent.com/ugc/13773141681405692019/3290A169F97DDACFF6A0BB311E0F4349DBBDA094/[/img]
+[i]右鍵「刪除選取的 33 件物品」→「刪除 33 件」。[/i]
+背包、櫃子、後車廂和地上的東西都能刪，一次最多選 100 件。一般物品按了就刪；選到裝著東西的背包會先問你，刪下去連裡面的最愛也一起消失。
 
-[h2]🚀 快速上手[/h2]
+[h3]地上堆太多會自動清[/h3]
+一格一格清，清到上限就停，先丟的也可能被清掉。森林裡自然生成的樹枝和木料預設另外算，上限寬鬆很多。
+
+[h3]繁殖失控的動物也會管[/h3]
+預設只清玩家附近太多的老鼠、兔子和雞，圈地裡的不管。想管農場也行，可以只限制繁殖、不殺活的。
+
+[h2]🚀 怎麼開始[/h2]
 [olist]
-[*] 選取背包或附近容器裡的物品，右鍵「刪除」；裝著東西的容器會先確認
-[*] 自動清理裝好就會運作，超量時會先警告附近玩家
-[*] 管理員可在沙盒設定調整上限，或整套關掉自動清理
-[*] 在地面右鍵開啟清單管理器，搜尋物品或動物。多人有沙盒權限即可開啟和套用，送出後請等伺服器同步
+[*] [b]刪東西：[/b]在背包或搜刮欄把東西選起來，右鍵 →「刪除選取的 N 件物品」
+[*] [b]自動清理：[/b]裝好就會運作。只想手動刪除，就在沙盒設定關掉「啟用物品清理」和「啟用動物清理」
+[*] [b]改上限：[/b]到沙盒設定的「Minidoracat 清理器」那幾頁調整
+[*] [b]保護物品：[/b]右鍵地面 →「清理系統：清單管理...」→「物品保護清單」→ 搜尋、勾選 →「加入勾選（N）」→「套用到沙盒」（多人要有沙盒權限）
 [/olist]
 
-[h2]✨ 主要功能[/h2]
-[list]
-[*] [b]任何容器都能刪[/b]：背包、櫃子、車廂、地板都能右鍵刪除
-[*] [b]地面堆積自動清[/b]：先警告再清理，從最新丟的那堆開始
-[*] [b]分得清垃圾與風景[/b]：森林原生的枝條、草叢不會被誤清
-[*] [b]動物數量上限[/b]：玩家周邊、全服、每座農場分別設定
-[*] [b]牧場安全[/b]：圈養動物預設不清，也能只停繁殖不殺生
-[*] [b]查得到是誰[/b]：看得到物品誰丟的、家具誰放的
-[*] [b]清理紀錄檔[/b]：每次警告與清理都有紀錄可查
-[*] [b]清垃圾領倖存幣[/b]：裝 Economy 的伺服器可開，刪地上垃圾換錢
-[/list]
-📖 [b]功能細節、沙盒選項與常見問題：[/b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817857645]清潔隊 Cleaner MOD 完整說明[/url]
+[h2]❓ 常被問的[/h2]
+[b]我擺在地上的東西會被清掉嗎？[/b]用「放置物品」擺的、設為最愛的、還裝著東西的容器，都不會自動清。隨手丟的，預設要同一種堆到上百件才會清。
+[b]我的雞為什麼被清掉了？[/b]離動物圈地超過兩格、又不屬於雞舍的雞算散養，附近太多就會清。圈進圈地就不算散養；取了名字的不會被清掉。
+[b]選了東西卻沒有「刪除」？[/b]最愛、裝備或穿戴中的東西不能直接刪。多人的話，再請服主看「允許手動刪除」有沒有開。
+[b]刪錯了救得回來嗎？[/b]救不回來，自動清掉的也一樣。刪背包前，先把要留的東西拿出來。
 
-[h2]🔗 Minidoracat 全系列[/h2]
-其他作品都在[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 全系列收藏[/url]，依需求自選訂閱。
+[h2]➕ 還有這些[/h2]
+滑鼠停在物品上，看得到最後是誰丟的、誰搬的；多人右鍵家具可以「查看放置紀錄」；警告、清理和刪除都有紀錄檔；全服、每座農場、每種動物都能另外設上限。
+📖 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817857645]完整說明：每個沙盒選項、牧場設定、清單管理器、清理獎勵[/url]
 
-[h2]💬 回報與交流[/h2]
-[list]
-[*] [url=https://github.com/Minidoracat/MinidoracatCleanerFor42/issues]GitHub Issues[/url]
-[*] [url=https://discord.gg/Gur2V67]Discord[/url]
-[/list]
+[h2]📦 選裝與語言[/h2]
+[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3801482125]Minidoracat Economy[/url]：多人伺服器裝了它，玩家刪地上的垃圾可以領倖存幣，服主要自己打開。
+介面語言：繁體中文、简体中文、English、日本語、한국어、Русский、Español、Português、Türkçe、Français、Polski、Deutsch（翻譯有問題請回報）
 
-[h2]☕ 支持作者[/h2]
-覺得有幫助的話，請在這頁按個 👍 讚、到 GitHub 給個 ⭐ 星星，讓更多玩家找得到它。
-MOD 永遠免費，原始碼公開在 GitHub。喜歡的話可以請我喝杯咖啡，贊助會用在伺服器與 MOD 開發上。
-[url=https://ko-fi.com/minidoracat][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_kofi.png[/img][/url] [url=https://github.com/Minidoracat/MinidoracatCleanerFor42][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_github.png[/img][/url]
-
-[b]#cleaner #trash #performance #server #animals #Minidoracat[/b]
+🔗 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 全系列收藏[/url]｜[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]作者的伺服器 MOD 合集[/url]（台灣主機、純 PVE）
+💬 [url=https://github.com/Minidoracat/MinidoracatCleanerFor42/issues]回報問題（GitHub）[/url]｜[url=https://discord.gg/Gur2V67]Discord[/url]
+☕ 覺得有幫助，請在這頁按個 👍 讚。MOD 永遠免費，也可以[url=https://ko-fi.com/minidoracat]請我喝杯咖啡[/url]。
 
 Workshop ID: 3779823349
 Mod ID: MinidoracatCleanerFor42
