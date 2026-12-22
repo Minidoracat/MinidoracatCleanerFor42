@@ -19,7 +19,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [*] [b]清單管理器[/b]：在地面右鍵「清理系統：清單管理...」，搜尋並勾選物品或動物，按「加入勾選（N）」，再按「套用到沙盒」。
 [/olist]
 === 🧰 手動刪除
-{{img:delete-pile-en.gif}}
+{{img:delete-pile-zh.gif}}
 [i]右鍵「刪除選取的 33 件物品」→「刪除 33 件」。裡面有還裝著東西的背包，所以先問一次；刪背包會連裡面的東西一起刪，包括最愛。[/i]
 [list]
 [*] [b]能刪的地方[/b]：背包（含袋中袋）、櫃子、車廂等載具容器、地板物品，範圍是你身邊搆得到的容器。
@@ -51,7 +51,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [*] [b]永不自動清理[/b]：設為最愛的物品、用「放置物品」擺放的東西、還裝著東西的容器、保護清單內的物品。
 [/list]
 [h3]先警告後清[/h3]
-{{img:floor-sweep-en.gif}}
+{{img:floor-sweep-zh.gif}}
 [i]空罐堆太多，先跳紅字警告；還是太多才清掉超額的，綠字回報清了幾件。示範時把上限調得很低。[/i]
 [list]
 [*] [b]警告[/b]：頭頂紅字、聊天室訊息和提示音。
@@ -79,7 +79,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [*] [b]管哪些動物[/b]：預設只管老鼠、家鼠、兔子、雞；可改「可清理動物群組」，填 * 或 all 包含遊戲已知的全部動物（含其他 MOD 新增的）。
 [/list]
 [h3]警告與清理[/h3]
-{{img:flock-en.gif}}
+{{img:flock-zh.gif}}
 [i]圈地外的雞太多，清掉超額的 17 隻，綠字寫出附近還剩幾隻。示範時把上限調得很低，雞超過上限的兩倍，所以沒有先警告。[/i]
 [list]
 [*] [b]通常先警告[/b]：玩家周邊或農場超量時先警告，下一次檢查仍超量才清理。

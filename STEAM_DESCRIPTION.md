@@ -1,14 +1,14 @@
 [b]地上的垃圾一次刪光，堆太多的雜物和繁殖失控的動物會自動清掉。[/b]
 自動清理預設開啟，清掉就救不回來。地上的東西會先警告；動物超過上限的兩倍時，可能不警告就直接清掉。
 
-[img]https://images.steamusercontent.com/ugc/18020661520081047159/7DAA25E4A89CD7A476E8AE4306895DC02FC8AA2D/[/img]
+[img]https://images.steamusercontent.com/ugc/16892187270444572389/211474DF090E604286729B6A1B0C24C01C27E0CF/[/img]
 [i]同一種東西在地上堆太多，先跳紅字警告，還是太多才清掉多的。[/i]
 
 必裝：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]（伺服器和玩家都要裝）｜單人、多人都能用｜中途加入、移除都可以
 
 [h2]✨ 三個重點[/h2]
 [h3]選起來，右鍵一次刪光[/h3]
-[img]https://images.steamusercontent.com/ugc/13773141681405692019/3290A169F97DDACFF6A0BB311E0F4349DBBDA094/[/img]
+[img]https://images.steamusercontent.com/ugc/13345238304670133123/9E4154008A6EEFC119E902EE7E1070B8E2424F9D/[/img]
 [i]右鍵「刪除選取的 33 件物品」→「刪除 33 件」。[/i]
 背包、櫃子、後車廂和地上的東西都能刪，一次最多選 100 件。一般物品按了就刪；選到裝著東西的背包會先問你，刪下去連裡面的最愛也一起消失。
 
