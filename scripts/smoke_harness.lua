@@ -1,7 +1,7 @@
 --[[
 用假的 PZ 全域驅動真正的 Core.lua / WorldScanner.lua / Commands.lua / AnimalScanner.lua /
 DropStamp.lua / Client.lua / Tooltip.lua / AnimalBreeding.lua / Picker.lua / WorldAudit.lua / Rewards.lua /
-RewardUI.lua，跑四十九個情境並斷言結果。
+RewardUI.lua，跑五十個情境並斷言結果。
 
     lua scripts/smoke_harness.lua        （在 repo 根目錄執行）
 
@@ -125,6 +125,9 @@ RewardUI.lua，跑四十九個情境並斷言結果。
 情境四十九：清理獎勵的客戶端介面——進服介紹一次、刪除選項的提示（規則、預查、額度、副座位、門檻 0）、
             預查 token 與逾時、合格物品綠框（原版每幀蓋色後補回）、結算通知的原因與 30 秒節流、狀態重查
             時機與 10 秒節流、服主設定問題與管理台捷徑；右鍵選單與伺服器回覆的接線
+情境五十：短暫載入的超標牧場——兩個時鐘都等不到時，載入就取消全部懷孕、超過 2 倍的先清；補算晚到
+            的懷孕再取消一次；一般超標照舊等警告；地面蛋的封包額度、刪除前重數、一座爆量農場不卡住
+            別座、大農場走訪的成本上限（排在情境四十之後，共用同一套農場 fixture）
 
 為什麼需要它：luac -p 只驗語法，抓不到「改了函式簽章但漏改呼叫點」這類執行期錯誤——
 hotspotKey 從兩參數改成三參數時漏改了 processDeleteQueue 的呼叫點，要等第一件物品真的被
@@ -174,6 +177,12 @@ DesignationZoneAnimal = {
         return {
             size = function() return #items end,
             get = function(_, i) return items[i + 1] end,
+            contains = function(_, zone)
+                for _, item in ipairs(items) do
+                    if item == zone then return true end
+                end
+                return false
+            end,
         }
     end,
 }
@@ -680,6 +689,8 @@ function makeTestZone(opts)
             end
             return javaSet(alive)
         end,
+        -- 只看兩個對角格載入了沒（DesignationZone.java:144-151）；opts.partial＝還沒完整載入
+        isFullyStreamed = function() return not opts.partial end,
         getHutchs = function() return javaList(opts.hutches or {}) end,
         getFoodOnGround = function()
             local objs = {}
@@ -3965,8 +3976,12 @@ ZONE_F1._opts.component = { ZONE_F1, ZONE_F2 }
 ZONE_F2._opts.component = { ZONE_F1, ZONE_F2 }
 ANIMAL_ZONES = { ZONE_F1, ZONE_F2 }
 sandbox.MaxRanchBreedingPerGroup = 1
--- 只跑**一個** tick，且抑制只武裝一次：一個元件、mutation 需求 2，都在單 tick 的
--- COMPONENTS_PER_TICK／MUTATIONS_PER_TICK 額度內，一個 tick 就走得完
+-- 只跑**一個** tick，且抑制只武裝一次：一個元件在單 tick 的 COMPONENTS_PER_TICK 額度內，
+-- 一個 tick 就走得完
+-- 先用高上限跑幾個 tick，讓「剛載入」的處理做完，量到的才只有抑制時鐘這一趟
+sandbox.MaxRanchBreedingPerGroup = 1000
+runTicks(4)
+sandbox.MaxRanchBreedingPerGroup = 1
 fireTenMinutes()
 GETALLDZONES_CALLS = 0
 runTicks(1)
@@ -4333,6 +4348,400 @@ sandbox.AnimalGroupList = nil
 sandbox.AnimalScanIntervalSeconds = nil
 sandbox.MaxZoneAnimalsPerGroup = nil
 end
+
+-- ===== 情境五十：短暫載入的超標牧場 =====
+print()
+print("情境五十：短暫載入的超標牧場（一載入就處理、不靠兩個時鐘）")
+;(function()
+local PER_TICK = MinidoracatCleaner.CONSTANTS.ANIMALS_PER_TICK
+onlineRoster = { player }
+ANIMAL_ROSTER = {}
+sandbox.AnimalCleanupEnabled = true
+sandbox.AnimalGroupList = "*"
+sandbox.AnimalScanIntervalSeconds = 120
+
+-- 每 tick 推進 ms 毫秒；回傳單一 tick 最多移除幾隻
+local function pass(ticks, ms)
+    local peak = 0
+    for _ = 1, ticks do
+        nowMs = nowMs + ms
+        local before = #ANIMAL_REMOVED
+        runTicks(1)
+        peak = math.max(peak, #ANIMAL_REMOVED - before)
+    end
+    return peak
+end
+
+local nextId = 50000
+local function herd(atype, count, extra)
+    local list = {}
+    for i = 1, count do
+        nextId = nextId + 1
+        local opts = { id = nextId, atype = atype, x = 100, y = 100 }
+        for k, v in pairs(extra or {}) do opts[k] = v end
+        list[i] = makeTestAnimal(opts)
+    end
+    return list
+end
+
+local function count(list, key)
+    local total = 0
+    for _, animal in ipairs(list) do
+        if not animal.isGone() and (key == nil or animal._opts[key] == true) then
+            total = total + 1
+        end
+    end
+    return total
+end
+
+-- 20 塊空圈地跑完一輪正式清除，把清除時鐘的下一輪推到 120 秒後；之後才讓動物「載入」。
+-- 目標圈地排第 18：偵測要分幾個 tick 才看得到它。回傳目標圈地
+local zoneId = 5000
+local function arrive(zoneLimit, breedingLimit, opts)
+    ANIMAL_ZONES = {}
+    runTicks(1)
+    local target
+    for i = 1, 20 do
+        zoneId = zoneId + 1
+        local zone = makeTestZone({ id = zoneId, animals = {} })
+        if i == 18 then target = zone end
+        ANIMAL_ZONES[i] = zone
+    end
+    sandbox.MaxZoneAnimalsPerGroup = zoneLimit
+    sandbox.MaxRanchBreedingPerGroup = breedingLimit
+    nowMs = nowMs + 120000
+    runTicks(20)
+    ANIMAL_REMOVED = {}
+    ITEM_STATS_SENT = {}
+    for k, v in pairs(opts) do target._opts[k] = v end
+    return target
+end
+
+-- ① 14 秒路過（每 tick 250 毫秒、56 tick），整段都沒有清除時鐘也沒有 EveryTenMinutes
+do
+    local rats = herd("rattus", 500, { pregnant = true, pregnancyTime = 7 })
+    arrive(40, 20, { animals = rats })
+    local peak = pass(8, 250)
+    local timers = 0
+    for _, rat in ipairs(rats) do
+        if not rat.isGone() and rat._opts.pregnancyTime ~= 0 then timers = timers + 1 end
+    end
+    check(count(rats, "pregnant") == 0,
+        "載入 2 秒內 500 胎全取消（剩 " .. count(rats, "pregnant") .. "）")
+    check(timers == 0, "還活著的每一隻孕期計時器都清零（沒清的 " .. timers .. " 隻）")
+    peak = math.max(peak, pass(48, 250))
+    check(#ANIMAL_REMOVED >= 100, "14 秒內就開始清（清了 " .. #ANIMAL_REMOVED .. " 隻）")
+    check(peak <= PER_TICK, "單 tick 移除不超過 " .. PER_TICK .. "（峰值 " .. peak .. "）")
+    pass(240, 250)
+    check(count(rats) <= 80 and count(rats) > 80 - PER_TICK,
+        "載入路徑只清到不再超過 2 倍（40×2=80），其餘留給警告（剩 " .. count(rats) .. "）")
+end
+
+-- ② 第一次處理之後才補算出來的懷孕（動物數不變）也要取消；觀察窗過後不再一直走訪
+do
+    local rats = herd("rattus", 60, { pregnant = true })
+    arrive(0, 20, { animals = rats })
+    pass(40, 250)
+    for _, rat in ipairs(rats) do rat._opts.pregnant = true end
+    pass(5, 250)
+    check(count(rats, "pregnant") == 0, "載入後 10 秒才出現的懷孕 1.25 秒內取消")
+    pass(100, 250)
+    GETALLDZONES_CALLS = 0
+    pass(40, 250)
+    check(GETALLDZONES_CALLS == 0,
+        "觀察窗過後、時鐘沒到就不再走訪（實際 " .. GETALLDZONES_CALLS .. " 次）")
+    -- 相連的 15 塊圈地各自開了觀察窗：走一次就涵蓋全部，過期的要一起丟掉
+    arrive(0, 20, {})
+    local component = {}
+    for i = 1, 15 do
+        local zone = ANIMAL_ZONES[i]
+        zone._opts.animals = herd("sow", 1)
+        component[i] = zone
+        zone._opts.component = component
+    end
+    pass(134, 250)
+    GETALLDZONES_CALLS = 0
+    pass(40, 250)
+    check(GETALLDZONES_CALLS == 0,
+        "相連圈地的觀察窗一起結束，不拖尾（實際 " .. GETALLDZONES_CALLS .. " 次）")
+end
+
+-- ③ 邊角先載入、過很久才完整載入：補算從完整載入才開始，要重新開一次觀察窗
+do
+    local rats = herd("rattus", 60)
+    local zone = arrive(0, 20, { animals = rats, partial = true })
+    pass(160, 250)
+    zone._opts.partial = nil
+    pass(4, 250)
+    for _, rat in ipairs(rats) do rat._opts.pregnant = true end
+    pass(5, 250)
+    check(count(rats, "pregnant") == 0, "只載入一角之後變完整載入 ⇒ 再處理一次")
+    -- 一直停在「只載入一角」，隔很久才一口氣多出一大批
+    zone = arrive(0, 20, { animals = herd("rattus", 1), partial = true })
+    pass(160, 250)
+    rats = herd("rattus", 60, { pregnant = true })
+    zone._opts.animals = rats
+    pass(12, 250)
+    check(count(rats, "pregnant") == 0, "圈地沒完整載入，但一口氣多出一大批 ⇒ 也處理")
+    pass(160, 250)
+    -- 小幅增加（相連圈地之間走動）不算載入
+    for _, rat in ipairs(herd("rattus", 15, { pregnant = true })) do rats[#rats + 1] = rat end
+    GETALLDZONES_CALLS = 0
+    pass(16, 250)
+    check(GETALLDZONES_CALLS == 0, "小幅增加不觸發（實際 " .. GETALLDZONES_CALLS .. " 次）")
+end
+
+-- ④ 一般超標（未滿 2 倍）載入時不警告、不清；正式輪照舊先警告、下一輪才清
+do
+    local pigs = herd("sow", 15)
+    arrive(10, 0, { animals = pigs })
+    local warns = countAnimalWarn()
+    pass(56, 250)
+    check(#ANIMAL_REMOVED == 0 and countAnimalWarn() == warns,
+        "一般超標載入時不清也不警告（清 " .. #ANIMAL_REMOVED .. "）")
+    nowMs = nowMs + 120000
+    pass(5, 250)
+    check(#ANIMAL_REMOVED == 0 and countAnimalWarn() == warns + 1, "正式輪先警告")
+    nowMs = nowMs + 120000
+    pass(10, 250)
+    check(count(pigs) == 10, "下一輪清到上限（剩 " .. count(pigs) .. "）")
+end
+
+-- ⑤ 沒超標、上限 0、逐群組覆寫 0：載入時都不動
+do
+    local pigs = herd("sow", 2, { pregnant = true })
+    arrive(40, 22, { animals = pigs })
+    pass(56, 250)
+    check(count(pigs, "pregnant") == 2, "2 隻＋兩胎預留 20 = 22 沒超過 ⇒ 懷孕保留")
+    pigs = herd("sow", 60, { pregnant = true })
+    arrive(20, 0, { animals = pigs })
+    pass(8, 250)
+    check(count(pigs, "pregnant") == count(pigs) and #ANIMAL_REMOVED > 0,
+        "繁殖上限 0 ⇒ 載入時不取消懷孕（清除照舊）")
+    pigs = herd("sow", 60, { pregnant = true })
+    sandbox.RanchBreedingOverrides = "pig=0"
+    sandbox.AnimalZoneLimitOverrides = "pig=0"
+    arrive(20, 20, { animals = pigs }) -- 60 隻超過 20 的 2 倍：上一段已證明沒有覆寫時會清
+    pass(56, 250)
+    check(count(pigs, "pregnant") == 60 and #ANIMAL_REMOVED == 0,
+        "逐群組覆寫 0 ⇒ 載入時不抑制也不清")
+    sandbox.RanchBreedingOverrides = nil
+    sandbox.AnimalZoneLimitOverrides = nil
+end
+
+-- ⑥ 地面蛋每 tick 最多發 12 個封包，額度用完下一個 tick 續做；懷孕與巢箱蛋不受額度限制，
+--    輪不到的地面蛋名額照扣，不會改拿本來保得住的懷孕來抵
+do
+    local pigs = herd("sow", 10)
+    pigs[1]._opts.pregnant = true
+    pigs[1]._opts.pregnancyTime = 5
+    -- 巢箱蛋排在地面蛋後面（受精較久），輪到它時地面蛋額度已經用完
+    local eggs, nest = {}, {}
+    for i = 1, 20 do eggs[i] = makeTestEgg({ hatch = "sow", fertilized = true, fertilizedTime = i }) end
+    for i = 1, 30 do nest[i] = makeTestEgg({ hatch = "sow", fertilized = true, fertilizedTime = 100 + i }) end
+    local rats = herd("rattus", 100, { pregnant = true })
+    for _, animal in ipairs(rats) do pigs[#pigs + 1] = animal end
+    arrive(0, 20, { animals = pigs, ground = eggs, hutches = { makeTestHutch({ nests = { nest } }) } })
+    for _ = 1, 8 do
+        if #ITEM_STATS_SENT == 0 then pass(1, 250) end
+    end
+    local left = count(rats, "pregnant")
+    for _, egg in ipairs(nest) do left = left + (egg._opts.fertilized and 1 or 0) end
+    check(#ITEM_STATS_SENT == 12, "地面蛋一個 tick 最多 12 顆（實際 " .. #ITEM_STATS_SENT .. "）")
+    check(left == 0, "同一個 tick 100 胎與 30 顆巢箱蛋已全取消（剩 " .. left .. "）")
+    pass(1, 250)
+    check(#ITEM_STATS_SENT == 20, "下一個 tick 就接著做完 20 顆（實際 " .. #ITEM_STATS_SENT .. "）")
+    check(pigs[1]._opts.pregnant == true,
+        "10 隻＋一胎 10＋50 顆蛋、上限 20 ⇒ 只取消蛋，懷孕保留")
+    -- 兩座農場同時有地面蛋：額度共用，不是各自一份
+    arrive(0, 5, {})
+    for i = 18, 19 do
+        local more = {}
+        for k = 1, 15 do more[k] = makeTestEgg({ hatch = "sow", fertilized = true, fertilizedTime = k }) end
+        ANIMAL_ZONES[i]._opts.animals = herd("sow", 5)
+        ANIMAL_ZONES[i]._opts.ground = more
+    end
+    local peak = 0
+    for _ = 1, 16 do
+        local before = #ITEM_STATS_SENT
+        pass(1, 250)
+        peak = math.max(peak, #ITEM_STATS_SENT - before)
+    end
+    check(peak == 12 and #ITEM_STATS_SENT == 30,
+        "兩座合計每 tick 最多 12 顆、最後都做完（峰值 " .. peak .. "、共 " .. #ITEM_STATS_SENT .. "）")
+end
+
+-- ⑦ 刪除前重數：清到一半另一半農場卸載，剩下的已不超過 2 倍 ⇒ 立刻停手
+do
+    local near, far = herd("sow", 23), herd("sow", 27)
+    local a = arrive(20, 0, { animals = near })
+    local b = ANIMAL_ZONES[19]
+    b._opts.animals = far
+    a._opts.component = { a, b }
+    b._opts.component = { a, b }
+    for _ = 1, 8 do
+        if #ANIMAL_REMOVED == 0 then pass(1, 250) end
+    end
+    check(#ANIMAL_REMOVED == PER_TICK, "前提：兩塊合計 50 隻、上限 20 ⇒ 載入就開始清")
+    b._opts.animals = {}
+    pass(20, 250)
+    check(#ANIMAL_REMOVED == PER_TICK,
+        "另一塊卸載後只剩 " .. count(near) .. " 隻 ⇒ 不再刪（共刪 " .. #ANIMAL_REMOVED .. "）")
+end
+
+-- ⑧ 同一座農場兩種動物：豬已確認、正在清；雞這一輪才超標，只能先警告。
+--    目標排第一塊：只清得完一部分的農場在游標 0 時，下一 tick 也要接著清
+do
+    local pigs, hens = herd("sow", 19), herd("hen", 0)
+    arrive(10, 0, {})
+    ANIMAL_ZONES[1]._opts.animals = pigs
+    nowMs = nowMs + 120000
+    pass(5, 250)
+    for _, hen in ipairs(herd("hen", 15)) do
+        hens[#hens + 1] = hen
+        pigs[#pigs + 1] = hen
+    end
+    nowMs = nowMs + 120000
+    local warns = countAnimalWarn()
+    pass(10, 250)
+    check(countAnimalWarn() == warns + 1, "同一輪走訪好幾次，雞只警告一次")
+    check(count(hens) == 15, "這一輪才警告的雞，同一輪不清（剩 " .. count(hens) .. "）")
+    check(count(pigs) - count(hens) == 10,
+        "已確認的豬在同一輪清到上限（剩 " .. count(pigs) - count(hens) .. "）")
+    nowMs = nowMs + 120000
+    pass(10, 250)
+    check(count(hens) == 10, "下一輪雞才清到上限（剩 " .. count(hens) .. "）")
+end
+
+-- ⑨ 一座爆量農場清很久，別座的正式清除照樣走完；同時單 tick 合計不超過共用額度
+do
+    local many, few = herd("rattus", 700), herd("sow", 15)
+    sandbox.AnimalScanIntervalSeconds = 10
+    arrive(10, 0, { animals = few })
+    ANIMAL_ZONES[2]._opts.animals = many
+    -- 同一座還有第二種爆量動物：額度被第一種用完時，不能誤記成「一隻都刪不了」
+    for _, hen in ipairs(herd("hen", 60)) do many[#many + 1] = hen end
+    local protected = countLogEvent("animal_protected_over")
+    local peak = pass(100, 250)
+    check(countLogEvent("animal_protected_over") == protected, "額度用完不算「一隻都刪不了」")
+    check(count(few) == 10, "爆量農場清到一半，後面那座已清到上限（剩 " .. count(few) .. "）")
+    check(count(many) > 300 and count(many) < 600,
+        "活性：爆量農場同時也在清、還沒清完（760 隻剩 " .. count(many) .. "）")
+    check(peak == PER_TICK, "單 tick 合計 ≤ " .. PER_TICK .. "（峰值 " .. peak .. "）")
+    -- 清到一半關掉：立刻停；圈地被刪掉也停
+    sandbox.AnimalCleanupEnabled = false
+    local stopped = #ANIMAL_REMOVED
+    pass(5, 250)
+    check(#ANIMAL_REMOVED == stopped, "清到一半關掉總開關 ⇒ 立刻停")
+    sandbox.AnimalCleanupEnabled = true
+    pass(20, 250)
+    check(#ANIMAL_REMOVED > stopped, "活性：重新開啟後接著清")
+    table.remove(ANIMAL_ZONES, 2)
+    stopped = #ANIMAL_REMOVED
+    pass(20, 250)
+    check(#ANIMAL_REMOVED == stopped, "圈地被玩家刪掉 ⇒ 不再清那座的動物")
+    sandbox.AnimalScanIntervalSeconds = 120
+end
+
+-- ⑩ 走訪一次要 40 毫秒的大農場：治理最多占兩成時間，但清除不停
+do
+    local rats = herd("rattus", 300)
+    local zone = arrive(10, 0, { animals = rats })
+    local ground = zone.getFoodOnGround
+    zone.getFoodOnGround = function(self)
+        nowMs = nowMs + 40
+        return ground(self)
+    end
+    pass(5, 60)
+    local started = nowMs
+    GETALLDZONES_CALLS = 0
+    pass(100, 60)
+    local share = GETALLDZONES_CALLS * 40 / (nowMs - started)
+    check(share <= 0.21, string.format("走訪占用不超過兩成（實際 %.0f%%）", share * 100))
+    check(GETALLDZONES_CALLS >= 20 and #ANIMAL_REMOVED >= 60,
+        "活性：照樣持續清（走訪 " .. GETALLDZONES_CALLS .. " 次、清 " .. #ANIMAL_REMOVED .. " 隻）")
+    -- 再來一座一樣貴的：不擠在同一個 tick
+    local second = ANIMAL_ZONES[3]
+    second._opts.animals = herd("sow", 300)
+    second.getFoodOnGround = zone.getFoodOnGround
+    local walks = 0
+    for _ = 1, 100 do
+        GETALLDZONES_CALLS = 0
+        pass(1, 60)
+        walks = math.max(walks, GETALLDZONES_CALLS)
+    end
+    check(walks == 1, "兩座貴的農場不擠在同一個 tick（單 tick 最多走訪 " .. walks .. " 座）")
+    check(count(second._opts.animals) < 300 and count(rats) < 300 - 102, "活性：兩座都在清")
+end
+
+-- ⑪ 正式輪正在清一座要清很久的一般超標農場（400 隻、上限 200）
+do
+    sandbox.AnimalZoneLimitOverrides = "pig=200"
+    -- 這時載入一座超過 2 倍的：兩邊輪流用移除額度，不能等前一座清完
+    local pigs, rats = herd("sow", 400), herd("rattus", 60)
+    local target = arrive(10, 0, {})
+    ANIMAL_ZONES[2]._opts.animals = pigs
+    nowMs = nowMs + 120000
+    pass(6, 250)
+    nowMs = nowMs + 120000
+    pass(4, 250)
+    target._opts.animals = rats
+    local ratsBefore, pigsBefore = count(rats), count(pigs)
+    local peak = pass(24, 250)
+    check(count(rats) <= ratsBefore - 15 and count(pigs) <= pigsBefore - 15 and count(pigs) > 200,
+        "剛載入的與正在清的同時有進度（老鼠剩 " .. count(rats) .. "、豬剩 " .. count(pigs) .. "）")
+    check(peak == PER_TICK, "兩邊合計單 tick 仍 ≤ " .. PER_TICK .. "（峰值 " .. peak .. "）")
+    -- 同一座同時有爆量與一般超標：交給優先處理，正式輪照樣走到後面那座
+    local hens = herd("hen", 15)
+    local both = herd("sow", 400)
+    for _, rat in ipairs(herd("rattus", 700)) do both[#both + 1] = rat end
+    target = arrive(10, 0, { animals = hens })
+    ANIMAL_ZONES[2]._opts.animals = both
+    nowMs = nowMs + 120000
+    pass(30, 250)
+    nowMs = nowMs + 120000
+    pass(30, 250)
+    check(count(hens) == 10, "前面那座同時有兩種超標，後面那座照樣清到上限（剩 " .. count(hens) .. "）")
+    sandbox.AnimalZoneLimitOverrides = nil
+end
+
+-- ⑫ 很多座同時載入：每座都要在一兩秒內再看一次，不能一個 tick 只看一座
+do
+    arrive(0, 20, {})
+    local all = {}
+    for i = 1, 16 do
+        local rats = herd("rattus", 30)
+        ANIMAL_ZONES[i]._opts.animals = rats
+        for _, rat in ipairs(rats) do all[#all + 1] = rat end
+    end
+    pass(40, 250)
+    for _, rat in ipairs(all) do rat._opts.pregnant = true end
+    pass(8, 250)
+    check(count(all, "pregnant") == 0,
+        "16 座同時在觀察窗內，新的懷孕 2 秒內全取消（剩 " .. count(all, "pregnant") .. "）")
+end
+
+-- ⑬ 座標壞掉的動物不刪，但載入路徑也要留下診斷，而且不洗紀錄
+do
+    local rats = herd("rattus", 24)
+    rats[25] = herd("rattus", 1, { x = 0 / 0 })[1]
+    local before = countLogEvent("animal_nan")
+    arrive(10, 0, { animals = rats })
+    pass(56, 250)
+    check(#ANIMAL_REMOVED > 0 and not rats[25].isGone(), "座標 NaN 的留著、其他照清")
+    check(countLogEvent("animal_nan") == before + 1,
+        "NaN 診斷同一輪只記一次（實際 " .. countLogEvent("animal_nan") - before .. "）")
+end
+
+ANIMAL_ZONES = {}
+runTicks(1)
+ANIMAL_ROSTER = nil
+sandbox.AnimalCleanupEnabled = nil
+sandbox.AnimalGroupList = nil
+sandbox.AnimalScanIntervalSeconds = nil
+sandbox.MaxZoneAnimalsPerGroup = nil
+sandbox.MaxRanchBreedingPerGroup = nil
+end)()
 
 -- ===== 情境四十一：清單產生器直通沙盒 =====
 -- SP 修改本機，MP 只改送出去的副本；玩家在伺服器廣播前可能再開一個視窗。

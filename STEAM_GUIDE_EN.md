@@ -202,7 +202,7 @@ Lists take item IDs (Base.Log) or English names, separated by commas or semicolo
 [tr][td]Removal cap: ranched (per farm)[/td][td]0[/td][td]Has an override[/td][/tr]
 [tr][td]Breeding cap: ranched (per farm)[/td][td]0[/td][td]Has an override; cancels pregnancies and fertilised eggs, never kills; geriatric animals don't count[/td][/tr]
 [tr][td]Animal scan radius[/td][td]64 (16–128)[/td][td]Only affects the near-player cap[/td][/tr]
-[tr][td]Animal scan interval[/td][td]10 s (5–600)[/td][td]Free-roaming checks, confirmations, farm removal; breeding runs on game time, a few checks per game hour[/td][/tr]
+[tr][td]Animal scan interval[/td][td]10 s (5–600)[/td][td]Free-roaming checks, confirmations, farm removal; breeding runs on game time, a few checks per game hour. Farms that have just loaded are checked first: the breeding cap is applied, and farms over twice their removal cap start being cleaned in batches[/td][/tr]
 [/table]
 [list]
 [*] [b]Cap 0[/b]: off, except for groups with a value above 0 in the override list.
