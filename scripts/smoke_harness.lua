@@ -127,7 +127,8 @@ RewardUI.lua，跑五十個情境並斷言結果。
             時機與 10 秒節流、服主設定問題與管理台捷徑；右鍵選單與伺服器回覆的接線
 情境五十：短暫載入的超標牧場——兩個時鐘都等不到時，載入就取消全部懷孕、超過 2 倍的先清；補算晚到
             的懷孕再取消一次；一般超標照舊等警告；地面蛋的封包額度、刪除前重數、一座爆量農場不卡住
-            別座、大農場走訪的成本上限（排在情境四十之後，共用同一套農場 fixture）
+            別座、大農場走訪的成本上限；清到上限後又超標或上限改了要重新警告
+            （排在情境四十之後，共用同一套農場 fixture）
 
 為什麼需要它：luac -p 只驗語法，抓不到「改了函式簽章但漏改呼叫點」這類執行期錯誤——
 hotspotKey 從兩參數改成三參數時漏改了 processDeleteQueue 的呼叫點，要等第一件物品真的被
@@ -4731,6 +4732,31 @@ do
     check(#ANIMAL_REMOVED > 0 and not rats[25].isGone(), "座標 NaN 的留著、其他照清")
     check(countLogEvent("animal_nan") == before + 1,
         "NaN 診斷同一輪只記一次（實際 " .. countLogEvent("animal_nan") - before .. "）")
+end
+
+-- ⑭ 剛清到上限、下一輪前又超標：重新警告，不沿用舊警告直接清；警告後服主改了上限也一樣
+do
+    local pigs = herd("sow", 15)
+    arrive(10, 0, { animals = pigs })
+    local function round()
+        nowMs = nowMs + 120000
+        pass(10, 250)
+    end
+    local warns = countAnimalWarn()
+    round()
+    round()
+    check(count(pigs) == 10 and countAnimalWarn() == warns + 1, "前提：警告一次後清到上限")
+    for _, pig in ipairs(herd("sow", 5)) do pigs[#pigs + 1] = pig end
+    round()
+    check(count(pigs) == 15 and countAnimalWarn() == warns + 2,
+        "清到上限後又超標 ⇒ 重新警告、這一輪不清（剩 " .. count(pigs) .. "）")
+    sandbox.MaxZoneAnimalsPerGroup = 8
+    round()
+    check(count(pigs) == 15 and countAnimalWarn() == warns + 3,
+        "警告後調低上限 ⇒ 照新上限重新警告、這一輪不清（剩 " .. count(pigs) .. "）")
+    round()
+    check(count(pigs) == 8 and countAnimalWarn() == warns + 3,
+        "下一輪才清到新上限（剩 " .. count(pigs) .. "）")
 end
 
 ANIMAL_ZONES = {}

@@ -107,7 +107,8 @@ local cullRound = 0
 local cullCursor = 0
 local cullVisited = {}
 local lastCullAt = 0
--- 清除的兩段式警告（首輪只警告、下一輪仍超標才動手；emergency 直接動手）。值＝警告的那一輪。
+-- 清除的兩段式警告（首輪只警告、下一輪仍超標才動手；emergency 直接動手）。
+-- 值＝{ round＝警告的那一輪, limit＝警告時的上限 }；清到上限就撤銷，之後又超標要重新警告。
 -- key = "ranch:<元件最小圈地id>|<group>"——圈地 id 是引擎持久的，成員不變則 key 不變；
 -- 玩家合併/拆分農場時 key 改變＝警告週期重來，語意正確
 local ranchWarned = {}
@@ -509,12 +510,14 @@ end
 
 -- 兩段式警告：首輪只廣播給農場錨點附近的玩家（農場可能離所有人很遠，沒人在附近就只留
 -- log），下一輪仍超標才動手；emergency（超過 2 倍）直接動手。比對輪次而不是「有沒有警告過」：
--- 同一座農場的別種動物還沒清完時，同一輪會走訪好幾次，不能剛警告完下一 tick 就動手
+-- 同一座農場的別種動物還沒清完時，同一輪會走訪好幾次，不能剛警告完下一 tick 就動手。
+-- 舊上限的警告不算新上限的預告（散養側 warnBucket 同一條規則）
 local function warnRanch(key, instance, group, count, limit)
-    if ranchWarned[key] then
-        return ranchWarned[key] ~= cullRound
+    local first = ranchWarned[key]
+    if first and first.limit == limit then
+        return first.round ~= cullRound
     end
-    ranchWarned[key] = cullRound
+    ranchWarned[key] = { round = cullRound, limit = limit }
     Cleaner.warnNearby("animals", instance:getX(), instance:getY(), instance:getZ(),
         group, "zone", count, limit)
     Cleaner.log(
@@ -529,7 +532,7 @@ local function warnRanch(key, instance, group, count, limit)
     return false
 end
 
--- 清除一個群組。clockRound＝清除時鐘的正式輪；否則是載入／續查，只碰 emergency，不動警告紀錄。
+-- 清除一個群組。clockRound＝清除時鐘的正式輪；否則是載入／續查，只碰 emergency，不發警告。
 -- 回傳 (本 tick 用掉的 remove 次數, 是否還有超額且還有候選, 是否 emergency)
 local function cullGroup(instance, key, group, bucket, limit, budget, clockRound)
     local excess = bucket.cullCount - limit
@@ -559,6 +562,9 @@ local function cullGroup(instance, key, group, bucket, limit, budget, clockRound
             removed = removed + 1
             excess = excess - 1
         end
+    end
+    if excess <= 0 then
+        ranchWarned[key] = nil
     end
 
     -- 這個 key 不進 cullSeenKeys，所以每個清除輪結束就會忘掉、下一輪再記一次
