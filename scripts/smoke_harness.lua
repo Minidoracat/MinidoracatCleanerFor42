@@ -3241,6 +3241,29 @@ check(liveAnimals("sow") == 25, "新上限已警告且仍超量才移除")
 sandbox.AnimalLimitOverrides = nil
 sandbox.MaxAnimalsPerGroup = 10
 
+-- 剛清到上限、下一次掃描前又超標：要重新警告，不沿用上一次的警告直接清
+-- 掃描間隔要大於 0：間隔 0 時清完那一 tick 就會接著掃描，看到已回上限而撤銷，測不到
+sandbox.AnimalScanIntervalSeconds = 60
+seedAnimals({ { atype = "sow", count = 15 } })
+resetAnimalWarned()
+STRAY_ROUNDS = {}
+for round = 1, 3 do
+    beforeChange = countLogEvent("warn")
+    nowMs = nowMs + 60001
+    runTicks(5)
+    STRAY_ROUNDS[round] = (countLogEvent("warn") - beforeChange) .. ":" .. liveAnimals("sow")
+    nowMs = nowMs + 60001
+    runTicks(5)
+    STRAY_ROUNDS[round] = STRAY_ROUNDS[round] .. ">" .. liveAnimals("sow")
+    for i = 1, 5 do
+        ANIMAL_ROSTER[#ANIMAL_ROSTER + 1] = makeTestAnimal({ id = 9500 + round * 10 + i, atype = "sow", x = 100, y = 100 })
+    end
+end
+STRAY_ROUNDS = table.concat(STRAY_ROUNDS, " ")
+check(STRAY_ROUNDS == "1:15>10 1:15>10 1:15>10",
+    "清到上限後馬上又超標：每次都先警告、下一輪才清（實際 " .. STRAY_ROUNDS .. "）")
+sandbox.AnimalScanIntervalSeconds = 0
+
 -- ② 總超額大於每輪額度：先排序的 job 吃光額度，後面的 job 根本沒被嘗試。
 --    那些 job 不得寫 animal_protected_over——該事件的語意是「候選重驗全數失效」，
 --    把「額度用完」記成那樣會讓正式服排障往保護判定的方向找。

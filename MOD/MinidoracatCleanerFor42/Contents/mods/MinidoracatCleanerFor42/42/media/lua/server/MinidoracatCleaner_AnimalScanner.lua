@@ -397,25 +397,24 @@ local function processRemovals(budget)
                     end
                 end
                 local pending = alive - plan.limit
+                local index = 1
+                while pending > 0 and budget.removals > 0 and removalBudget > 0
+                    and index <= #valid do
+                    removeCandidate(job, plan, valid[index], budget)
+                    index = index + 1
+                    pending = pending - 1
+                end
                 if pending <= 0 then
-                    -- 目前已回到上限內：本 plan 收工，一隻都不刪
+                    -- 已回到上限內（可能一隻都不用刪）：之後又超標要重新警告，不沿用這次的
+                    warned[job.key] = nil
+                    done = advancePlan(job)
+                elseif index > #valid then
+                    -- 所有可刪候選都用完（剩下的都是 blocked）
                     done = advancePlan(job)
                 else
-                    local index = 1
-                    while pending > 0 and budget.removals > 0 and removalBudget > 0
-                        and index <= #valid do
-                        removeCandidate(job, plan, valid[index], budget)
-                        index = index + 1
-                        pending = pending - 1
-                    end
-                    if pending <= 0 or index > #valid then
-                        -- 已刪到目前上限，或所有可刪候選都用完（剩下的都是 blocked）
-                        done = advancePlan(job)
-                    else
-                        -- remove 額度用盡但還沒刪完：不保留 valid。下一 tick 從頭完整 recount，
-                        -- 確保每批 remove 前的驗證都是當下狀態
-                        return
-                    end
+                    -- remove 額度用盡但還沒刪完：不保留 valid。下一 tick 從頭完整 recount，
+                    -- 確保每批 remove 前的驗證都是當下狀態
+                    return
                 end
             end
         end
