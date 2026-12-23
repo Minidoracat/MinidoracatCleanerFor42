@@ -12,6 +12,7 @@
 require "MinidoracatCleaner_Core"
 require "MinidoracatCleaner_Skin"
 require "ISUI/ISCollapsableWindow"
+require "ISUI/AdminPanel/ISServerSandboxOptionsUI"
 
 local Cleaner = MinidoracatCleaner
 local Skin = MinidoracatCleanerSkin
@@ -449,8 +450,8 @@ function MinidoracatCleanerPicker:getItemEntries()
     for index = 0, all:size() - 1 do
         local script = all:get(index)
         local fullName = script:getFullName() -- Item.java:882
-        -- 客戶端語言的翻譯名（LuaManager.java:8579）；缺翻譯時退回腳本英文名
-        local display = getItemNameFromFullType(fullName)
+        -- 帶車型的翻譯名（LuaManager.java:8667-8684）：同一零件的三種車型只差這一段。缺翻譯時退回腳本英文名
+        local display = getItemName(fullName)
         if not display or display == "" then
             display = script:getDisplayName() or fullName
         end
@@ -838,6 +839,52 @@ end
 
 -- ============ 套用／複製 ============
 
+-- 引擎把一個字串存成 short 長度＋UTF-8（42.23.0 GameWindow.java:1250-1284）。超過時伺服器整包讀壞，
+-- 單機讀檔會把整份沙盒設定重設成預設，所以一律在寫入前擋下
+local MAX_TEXT_BYTES = 32767
+
+-- Kahlua 的 # 與 string.byte 都以 UTF-16 碼元計；代理對每半算 2，合計就是 UTF-8 的 4
+function MinidoracatCleanerPicker.utf8Bytes(text)
+    local total = 0
+    for i = 1, #text do
+        local unit = string.byte(text, i)
+        if unit < 128 then
+            total = total + 1
+        elseif unit < 2048 or (unit >= 55296 and unit <= 57343) then
+            total = total + 2
+        else
+            total = total + 3
+        end
+    end
+    return total
+end
+
+local function rejectTooLong(playerObj, option, text)
+    local bytes = MinidoracatCleanerPicker.utf8Bytes(text)
+    if bytes <= MAX_TEXT_BYTES then
+        return false
+    end
+    Skin.notify(playerObj, getText("IGUI_MinidoracatCleaner_TextTooLong", option:getTranslatedName(),
+        tostring(bytes), tostring(MAX_TEXT_BYTES), tostring(bytes - MAX_TEXT_BYTES)), "error")
+    return true
+end
+
+-- 原版管理員沙盒面板：按套用時先看每個文字欄，過長就不套用、面板與內容留著。
+-- 不只看本 MOD 的欄位：整份設定是同一包，任何一欄過長都會連帶弄壞排在後面的。
+-- 必須在呼叫原版之前檢查：單機的 settingsFromUI 會逐項直接寫入（ISServerSandboxOptionsUI.lua:738-740）
+local vanillaPanelApply = ISServerSandboxOptionsUI.onButtonApply
+function ISServerSandboxOptionsUI:onButtonApply(...)
+    for i = 0, self.options:getNumOptions() - 1 do
+        local option = self.options:getOptionByIndex(i)
+        local kind = option:getType()
+        local control = (kind == "string" or kind == "text") and self.controls[option:getName()]
+        if control and rejectTooLong(getPlayer(), option, control:getText()) then
+            return
+        end
+    end
+    return vanillaPanelApply(self, ...)
+end
+
 -- 與封包層守門一致：SandboxOptions 封包要求 Capability.SandboxOptions
 -- （42.23.0 PacketTypes.java:427），UI gate 鏡射 ISAdminPanelUI.lua:226。
 local function canEditSandbox(playerObj)
@@ -867,6 +914,10 @@ function MinidoracatCleanerPicker:onApply()
         return
     end
     local csv = table.concat(self.selectedValues, ",")
+    -- 只看這次要寫的這一項：客戶端手上的其他選項都是從同一種格式讀進來的，不會過長
+    if rejectTooLong(self.playerObj, option, csv) then
+        return
+    end
     if isClient() then
         observeSubmission()
         if pendingKey then

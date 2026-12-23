@@ -93,7 +93,8 @@ RewardUI.lua，跑五十個情境並斷言結果。
 情境四十一：清單產生器直通沙盒——token 級 WYSIWYG（預載原始 token 原樣保留、同 group
             upsert 原位替換、整值寫回）、權限 gate 鏡射封包層 Capability 守門、
             getOptionByName 先擋未宣告選項（set 對未知名拋 Java 例外）、SP 不送封包、
-            MP 走 copy→sendToServer 的 vanilla 封包鏈
+            MP 走 copy→sendToServer 的 vanilla 封包鏈；單一清單超過 32767 bytes 時清單管理器與原版沙盒
+            面板都不送出、草稿保留；同一零件三種車型的顯示名不同、寫入的仍是物品 ID
 情境四十二：家具搬移與建造的稽核紀錄與放置者查詢——撿／放要分得出來且帶物件名、建造只記
             真的蓋出來的、轉向不改放置者、查詢限半徑、client 只顯示仍存在的物件
 情境四十三：物品放進工作站前清章——offerItem 當下新舊章都已清除（vanilla 隨即 sync 並在製作期間
@@ -129,6 +130,8 @@ RewardUI.lua，跑五十個情境並斷言結果。
             的懷孕再取消一次；一般超標照舊等警告；地面蛋的封包額度、刪除前重數、一座爆量農場不卡住
             別座、大農場走訪的成本上限；清到上限後又超標或上限改了要重新警告
             （排在情境四十之後，共用同一套農場 fixture）
+情境五十一：說明文字與實際行為一致（卡 #579）——高容忍的兩項上限各自獨立，單一項設 0 照樣清、兩項都 0
+            才不清；各語言說明寫出另一項、覆寫的例外（引用的選項名與介面上的標題一致）與超過 2 倍不先警告
 
 為什麼需要它：luac -p 只驗語法，抓不到「改了函式簽章但漏改呼叫點」這類執行期錯誤——
 hotspotKey 從兩參數改成三參數時漏改了 processDeleteQueue 的呼叫點，要等第一件物品真的被
@@ -1346,6 +1349,11 @@ ISPanel = { derive = function() return {} end }
 -- Picker 檔頭在載入期取 UIFont.Medium 當字級常數（實機 client 環境恆有此全域）
 UIFont = UIFont or { Small = "Small", Medium = "Medium" }
 ISContextMenu = { getNew = function() return fakeMenu() end }
+-- 原版管理員沙盒面板：Picker 載入期包住它的套用鈕（情境四十一 ⑫）
+PANEL_APPLIED = {}
+ISServerSandboxOptionsUI = { onButtonApply = function(self, button)
+    PANEL_APPLIED[#PANEL_APPLIED + 1] = { self, button }
+end }
 
 local realIsClient, realIsServer = isClient, isServer
 require "MinidoracatCleaner_Picker"
@@ -4826,7 +4834,7 @@ PICKER_KNOWN_OPTIONS = {
 local live41 = { values = {} }
 function live41:getOptionByName(name)
     if not PICKER_KNOWN_OPTIONS[name] then return nil end
-    return { toTable = function(_, vars)
+    return { getTranslatedName = function() return "名稱:" .. name end, toTable = function(_, vars)
         vars.MinidoracatCleanerFor42[name:match("%.(.+)$")] = live41.values[name]
     end }
 end
@@ -5128,6 +5136,115 @@ receive41("ProtectList", "Base.Pencil")
 same:onApply()
 check(#packets == 6 and PICKER_HALO[#PICKER_HALO] == "IGUI_MinidoracatCleaner_PickerStale",
     "續編送出後清單又被別人改回時擋下舊草稿")
+
+-- ⑫ 清單太長（卡 #579）：引擎把一個字串存成 short 長度＋UTF-8，超過 32767 bytes 伺服器整包讀壞、
+--    單機讀檔整份沙盒設定重設（2026-12-24 實機）。送出前擋下，草稿與現值都不動
+;(function()
+    local realGetText, realByte, realGetPlayer = getText, string.byte, getPlayer
+    getPlayer = function() return pickerPlayer end
+    getText = function(key, ...) return table.concat({ key, ... }, "|") end
+    local function lastHalo() return PICKER_HALO[#PICKER_HALO] end
+    local function draft(fill)
+        local w = makePicker("items")
+        w:applyTargetSelection({ key = "ProtectList", mode = "items" })
+        w:onClear()
+        w:upsertToken("Base.Log")
+        w:upsertToken(fill)
+        return w
+    end
+    receive41("ProtectList", "Base.Log")
+    local over, legal = string.rep("a", 32767 - 8), string.rep("a", 32767 - 9)
+
+    local w = draft(over)
+    w:onApply()
+    check(#packets == 6 and live41.values[protectKey] == "Base.Log" and sandbox.ProtectList == "Base.Log",
+        "MP 超過 1 byte：不送封包、設定沒動")
+    check(lastHalo() == "IGUI_MinidoracatCleaner_TextTooLong|名稱:" .. protectKey .. "|32768|32767|1",
+        "提示寫出哪一欄、目前、上限與超出的位元組數（" .. tostring(lastHalo()) .. "）")
+    check(#w.selectedValues == 2 and w.selectedValues[2] == over and w.loadedValue == "Base.Log", "擋下後草稿保留")
+    w:onClear()
+    w:upsertToken("Base.Log")
+    w:upsertToken(legal)
+    w:onApply()
+    check(#packets == 7 and #packets[7][protectKey] == 32767, "同一個視窗縮到剛好 32767 bytes 可以送出（沒有卡在等同步）")
+    receive41("ProtectList", packets[7][protectKey] or "")
+    if #tickHandlers > oldTicks then tickHandlers[#tickHandlers]() end
+    receive41("ProtectList", "Base.Log")
+
+    isClient = function() return false end
+    local sets = #PICKER_SET_CALLS
+    draft(over):onApply()
+    check(#PICKER_SET_CALLS == sets and sandbox.ProtectList == "Base.Log", "單機超過 1 byte：不寫入")
+    draft(legal):onApply()
+    check(#PICKER_SET_CALLS == sets + 1 and #sandbox.ProtectList == 32767, "單機剛好 32767 bytes 照常套用")
+
+    -- Kahlua 的字串是 UTF-16：# 與 string.byte 都以碼元計。標準 Lua 用等長佔位字串＋替換 string.byte 模擬
+    local function bytesOf(...)
+        local units = { ... }
+        string.byte = function(_, i) return units[i] end
+        local total = MinidoracatCleanerPicker.utf8Bytes(string.rep("x", #units))
+        string.byte = realByte
+        return total
+    end
+    check(bytesOf(0x41, 0x7F) == 2 and bytesOf(0x80, 0x7FF) == 4 and bytesOf(0x800, 0x5B50, 0xD7FF, 0xE000, 0xFFFF) == 15,
+        "UTF-8 位元組數：1／2／3 byte 的邊界")
+    check(bytesOf(0xD83D, 0xDE00) == 4 and bytesOf(0xD800) >= 1 and bytesOf(0xDFFF) >= 1,
+        "代理對合計 4 bytes；孤立代理只會高估，不會漏擋")
+
+    -- 原版管理員沙盒面板：包住套用鈕。過長就提示、面板不關、不呼叫原版（單機原版會逐項直接寫入）
+    local applied = PANEL_APPLIED
+    local function opt(name, kind)
+        return { getName = function() return name end, getType = function() return kind end,
+            getTranslatedName = function() return "名稱:" .. name end }
+    end
+    local opts = { opt("Zombies", "enum"), opt("WorldItemRemovalList", "string"), opt("Other.List", "text"), opt("NoControl", "string") }
+    local function box(text) return { getText = function() return text end } end
+    local function panel(first, second)
+        return setmetatable({
+            options = { getNumOptions = function() return #opts end, getOptionByIndex = function(_, i) return opts[i + 1] end },
+            controls = { Zombies = {}, WorldItemRemovalList = box(first), ["Other.List"] = box(second) },
+        }, { __index = ISServerSandboxOptionsUI })
+    end
+    local ok = string.rep("a", 32767)
+    local halos = #PICKER_HALO
+    panel(ok, ok):onButtonApply("btn")
+    check(#applied == 1 and applied[1][2] == "btn" and #PICKER_HALO == halos, "原版面板：每欄都在 32767 以內照原版套用一次")
+    panel(ok .. "a", "x"):onButtonApply("btn")
+    check(#applied == 1 and lastHalo() == "IGUI_MinidoracatCleaner_TextTooLong|名稱:WorldItemRemovalList|32768|32767|1",
+        "原版面板：文字欄過長就不套用，提示點名是哪一欄")
+    panel("x", ok .. "abc"):onButtonApply("btn")
+    check(#applied == 1 and lastHalo() == "IGUI_MinidoracatCleaner_TextTooLong|名稱:Other.List|32770|32767|3",
+        "原版面板：其他 MOD 的欄位過長也會弄壞整包，一樣擋下")
+    string.byte = function() return 0x5B50 end
+    panel(string.rep("x", 10923), "x"):onButtonApply("btn")
+    string.byte = realByte
+    check(#applied == 1 and lastHalo() == "IGUI_MinidoracatCleaner_TextTooLong|名稱:WorldItemRemovalList|32769|32767|2",
+        "中文以位元組算：10923 個字＝32769 bytes 要擋（遊戲裡 # 只有 10923）")
+    getText, getPlayer = realGetText, realGetPlayer
+end)()
+
+-- ⑬ 同名零件（卡 #579）：帶車型的名稱只給清單顯示，寫進設定的仍是物品 ID
+;(function()
+    local realAll, realName = getAllItems, getItemName
+    local models = { ["Base.BigGasTank1"] = "Standard", ["Base.BigGasTank2"] = "Heavy-Duty", ["Base.BigGasTank3"] = "Sports Vehicle" }
+    local scripts = {}
+    for _, ft in ipairs({ "Base.BigGasTank1", "Base.BigGasTank2", "Base.BigGasTank3", "Base.NoName" }) do
+        scripts[#scripts + 1] = { getFullName = function() return ft end, getDisplayName = function() return "Script " .. ft end }
+    end
+    getAllItems = function() return javaList(scripts) end
+    getItemName = function(ft) return models[ft] and ("Gas Tank - Big (" .. models[ft] .. ")") or "" end
+    local entries, seen, names = makePicker("items"):getItemEntries(), {}, 0
+    for _, e in ipairs(entries) do
+        if not seen[e.text] then names = names + 1 end
+        seen[e.text] = e
+    end
+    local sports = seen["Gas Tank - Big (Sports Vehicle)"]
+    check(#entries == 4 and names == 4, "同一零件三種車型在清單上名稱不同")
+    check(sports and sports.value == "Base.BigGasTank3" and sports.search:find("sports vehicle", 1, true) ~= nil,
+        "可以搜尋車型；加入的仍是物品 ID")
+    check(seen["Script Base.NoName"] ~= nil, "沒有翻譯名時退回腳本名")
+    getAllItems, getItemName = realAll, realName
+end)()
 
 isClient = realIsClient41
 isServer = realIsServer41
@@ -6842,6 +6959,55 @@ getPlayer, getSpecificPlayer, MinidoracatEconomy = saved.getPlayer, saved.getSpe
 Skin.notify = saved.notify
 sv.RewardEnabled, sv.ProtectList = saved.RewardEnabled, saved.ProtectList
 end)()
+
+print()
+print("情境五十一：說明文字與實際行為一致（高容忍單一項設 0、動物超過 2 倍不先警告、0 只停用共用預設值）")
+;(function()
+local sv = SandboxVars.MinidoracatCleanerFor42
+local saved = { sv.HighToleranceMaxPerType, sv.HighToleranceMaxPerTypeArea }
+-- 25 件沒有丟棄者標記的地上物，跑完警告輪與清理輪後剩幾件
+local function remain(fullType, perChunk, perArea)
+    for key in pairs(world) do world[key] = nil end
+    sv.HighToleranceMaxPerType, sv.HighToleranceMaxPerTypeArea = perChunk, perArea
+    for i = 1, 25 do putOnFloor(96 + (i % 8), 96, 0, makeItem(fullType, nil)) end
+    for _ = 1, 2 do
+        nowMs = nowMs + 61000
+        runTicks(600)
+    end
+    return countFloor(fullType, false)
+end
+check(remain("Base.H51a", 0, 20) == 20, "高容忍：區塊上限 0、區域上限 20 → 照樣清到 20")
+check(remain("Base.H51b", 20, 0) == 20, "高容忍：區塊上限 20、區域上限 0 → 照樣清到 20")
+check(remain("Base.H51c", 0, 0) == 25, "高容忍：兩項都 0 → 完全不清")
+sv.HighToleranceMaxPerType, sv.HighToleranceMaxPerTypeArea = saved[1], saved[2]
+
+-- 各語言「兩倍」的寫法；行為由情境三十二、四十的 emergency 斷言釘住
+local TWICE = { CH = "2 倍", CN = "2 倍", JP = "2倍", KO = "2배", EN = "twice", DE = "Doppelten", FR = "double", PL = "dwukrotno",
+    RU = "вдвое", TR = "iki kat", ES = "doble", AR = "doble", ES_CL = "doble", ES_MX = "doble", PTBR = "dobro", PT = "dobro" }
+for lang, twice in pairs(TWICE) do
+    local fh = assert(io.open(MEDIA .. "/shared/Translate/" .. lang .. "/Sandbox.json", "rb"))
+    local json = fh:read("*a")
+    fh:close()
+    local function text(key) return json:match('"Sandbox_MinidoracatCleanerFor42_' .. key .. '": "(.-)",?\r?\n') or "" end
+    local missing = {}
+    for _, key in ipairs({ "MaxAnimalsPerGroup", "MaxZoneAnimalsPerGroup" }) do
+        if not text(key .. "_tooltip"):find(twice, 1, true) then missing[#missing + 1] = key .. " 沒寫超過 2 倍的例外" end
+    end
+    for _, pair in ipairs({
+        { "HighToleranceMaxPerType", "HighToleranceMaxPerTypeArea" },
+        { "MaxGlobalAnimalsPerGroup", "AnimalGlobalLimitOverrides" },
+        { "MaxZoneAnimalsPerGroup", "AnimalZoneLimitOverrides" },
+        { "MaxRanchBreedingPerGroup", "RanchBreedingOverrides" },
+    }) do
+        local title = text(pair[2])
+        if title == "" or not text(pair[1] .. "_tooltip"):find(title, 1, true) then
+            missing[#missing + 1] = pair[1] .. " 沒寫設 0 時「" .. title .. "」仍有效"
+        end
+    end
+    check(#missing == 0, lang .. "：說明寫出全部例外" .. (#missing > 0 and "——" .. table.concat(missing, "；") or ""))
+end
+end)()
+
 if failures > 0 then
     print(failures .. " 項失敗")
     os.exit(1)

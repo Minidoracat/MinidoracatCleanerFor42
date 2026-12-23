@@ -49,6 +49,7 @@
   "IGUI_MinidoracatCleaner_PickerPending": "Sin enviar. Espera la sincronización. Copia el borrador antes de reconectar.",
   "IGUI_MinidoracatCleaner_PickerUnchanged": "Lista idéntica. Sin enviar. Guardado sin confirmar.",
   "IGUI_MinidoracatCleaner_PickerStale": "La lista cambió. Sin enviar. Copia el borrador y vuelve a abrirla.",
+  "IGUI_MinidoracatCleaner_TextTooLong": "'%1' es demasiado largo y no se aplicó: %2 bytes, máximo %3, sobran %4. Acórtalo y vuelve a aplicar; tu texto sigue aquí.",
   "IGUI_MinidoracatCleaner_PickerApplyFailed": "Error al aplicar: no se encontró la opción de mundo abierto.",
   "IGUI_MinidoracatCleaner_PickerNoPermission": "Requiere el permiso de opciones de mundo abierto (administrador).",
   "IGUI_MinidoracatCleaner_PickerValueLabel": "Valor límite:",

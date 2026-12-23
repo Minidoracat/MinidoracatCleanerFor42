@@ -49,6 +49,7 @@
   "IGUI_MinidoracatCleaner_PickerPending": "本次未提交。请等待同步，重连前先复制草稿。",
   "IGUI_MinidoracatCleaner_PickerUnchanged": "列表相同，未提交。无法确认是否已保存。",
   "IGUI_MinidoracatCleaner_PickerStale": "列表已更改，未提交。请先复制草稿，再重新打开核对。",
+  "IGUI_MinidoracatCleaner_TextTooLong": "「%1」太长，没有应用：%2 字节，上限 %3，超出 %4。请缩短后再应用；你填的内容还在。",
   "IGUI_MinidoracatCleaner_PickerApplyFailed": "应用失败：找不到沙盒选项。",
   "IGUI_MinidoracatCleaner_PickerNoPermission": "需要沙盒选项权限（管理员）。",
   "IGUI_MinidoracatCleaner_PickerValueLabel": "上限值：",

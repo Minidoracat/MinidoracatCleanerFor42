@@ -49,6 +49,7 @@
   "IGUI_MinidoracatCleaner_PickerPending": "Nie wysłano. Poczekaj na synchronizację. Skopiuj szkic przed ponownym połączeniem.",
   "IGUI_MinidoracatCleaner_PickerUnchanged": "Lista bez zmian. Nie wysłano. Zapis niepotwierdzony.",
   "IGUI_MinidoracatCleaner_PickerStale": "Lista zmieniona. Nie wysłano. Skopiuj szkic i otwórz listę ponownie.",
+  "IGUI_MinidoracatCleaner_TextTooLong": "'%1' jest za długie i nie zostało zastosowane: %2 bajtów, limit %3, o %4 za dużo. Skróć i zastosuj ponownie; twój tekst został zachowany.",
   "IGUI_MinidoracatCleaner_PickerApplyFailed": "Nie udało się zastosować: nie znaleziono opcji sandbox.",
   "IGUI_MinidoracatCleaner_PickerNoPermission": "Wymaga uprawnień do opcji sandbox (administrator).",
   "IGUI_MinidoracatCleaner_PickerValueLabel": "Wartość limitu:",

@@ -49,6 +49,7 @@
   "IGUI_MinidoracatCleaner_PickerPending": "Не отправлено. Ждите синхронизации. Скопируйте черновик до переподключения.",
   "IGUI_MinidoracatCleaner_PickerUnchanged": "Список тот же. Не отправлен. Сохранение не подтверждено.",
   "IGUI_MinidoracatCleaner_PickerStale": "Список изменён. Не отправлен. Скопируйте черновик и откройте список заново.",
+  "IGUI_MinidoracatCleaner_TextTooLong": "«%1» слишком длинный и не применён: %2 байт, лимит %3, лишних %4. Сократите и примените снова; ваш текст сохранён.",
   "IGUI_MinidoracatCleaner_PickerApplyFailed": "Не удалось применить: настройка песочницы не найдена.",
   "IGUI_MinidoracatCleaner_PickerNoPermission": "Нужны права на настройки песочницы (админ).",
   "IGUI_MinidoracatCleaner_PickerValueLabel": "Лимит:",

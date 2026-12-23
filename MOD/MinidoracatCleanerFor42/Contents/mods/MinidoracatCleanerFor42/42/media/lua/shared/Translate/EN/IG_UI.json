@@ -49,6 +49,7 @@
   "IGUI_MinidoracatCleaner_PickerPending": "Not sent. Wait for sync. Copy your draft before reconnecting.",
   "IGUI_MinidoracatCleaner_PickerUnchanged": "Same list. Not sent. Save unconfirmed.",
   "IGUI_MinidoracatCleaner_PickerStale": "List changed. Not sent. Copy your draft, then reopen and compare.",
+  "IGUI_MinidoracatCleaner_TextTooLong": "'%1' is too long and was not applied: %2 bytes, limit %3, %4 over. Shorten it and apply again; your text is still here.",
   "IGUI_MinidoracatCleaner_PickerApplyFailed": "Apply failed: sandbox option not found.",
   "IGUI_MinidoracatCleaner_PickerNoPermission": "Requires the sandbox options permission (admin).",
   "IGUI_MinidoracatCleaner_PickerValueLabel": "Limit value:",

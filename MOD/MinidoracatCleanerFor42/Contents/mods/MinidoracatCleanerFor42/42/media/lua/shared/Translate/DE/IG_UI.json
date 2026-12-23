@@ -49,6 +49,7 @@
   "IGUI_MinidoracatCleaner_PickerPending": "Nicht gesendet. Abgleich abwarten. Vor Neuverbindung Entwurf kopieren.",
   "IGUI_MinidoracatCleaner_PickerUnchanged": "Liste gleich. Nicht gesendet. Speicherung unbestätigt.",
   "IGUI_MinidoracatCleaner_PickerStale": "Liste geändert. Nicht gesendet. Entwurf kopieren, dann neu öffnen.",
+  "IGUI_MinidoracatCleaner_TextTooLong": "'%1' ist zu lang und wurde nicht übernommen: %2 Bytes, Limit %3, %4 zu viel. Kürzen und erneut übernehmen; dein Text ist noch da.",
   "IGUI_MinidoracatCleaner_PickerApplyFailed": "Anwenden fehlgeschlagen: Sandbox-Option nicht gefunden.",
   "IGUI_MinidoracatCleaner_PickerNoPermission": "Benötigt die Berechtigung für Sandbox-Optionen (Admin).",
   "IGUI_MinidoracatCleaner_PickerValueLabel": "Limitwert:",

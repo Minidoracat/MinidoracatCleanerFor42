@@ -49,6 +49,7 @@
   "IGUI_MinidoracatCleaner_PickerPending": "這次未送出。請等同步，重連前請先複製草稿。",
   "IGUI_MinidoracatCleaner_PickerUnchanged": "清單相同，未送出。無法確認是否已存檔。",
   "IGUI_MinidoracatCleaner_PickerStale": "清單已變更，未送出。請先複製草稿，再重開比對。",
+  "IGUI_MinidoracatCleaner_TextTooLong": "「%1」太長，沒有套用：%2 位元組，上限 %3，超出 %4。請縮短後再套用；你填的內容還在。",
   "IGUI_MinidoracatCleaner_PickerApplyFailed": "套用失敗：找不到沙盒選項。",
   "IGUI_MinidoracatCleaner_PickerNoPermission": "需要沙盒選項權限（管理員）。",
   "IGUI_MinidoracatCleaner_PickerValueLabel": "上限值：",

@@ -163,6 +163,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [*] [b]Add to the list[/b]: then click "Add checked (N)" to put them in the current list. If you only tick them and apply, nothing is protected.
 [*] [b]Bulk edit[/b]: bulk-edit values or remove entries in the current list.
 [*] [b]Hand-written keywords[/b]: kept as they are.
+[*] [b]List length[/b]: one list holds up to 32,767 bytes, about 1,500 item IDs. A longer list is not applied and you see how much it is over; shorten it and apply again. For many items, keywords take less room. Editing the server settings file by hand is not checked, so watch the length yourself.
 [*] [b]Apply[/b]: nothing changes until you click "Apply to sandbox"; in singleplayer it takes effect immediately. For example, if your protected item list contains Base.Log, tick Base.Nails, click "Add checked (1)", then "Apply to sandbox".
 [*] [b]Multiplayer sync[/b]: "List submitted" does not confirm a save. Wait for the previous change to sync before applying another. If it stalls, copy your draft before reconnecting. If the list has changed, copy your draft, reopen the list and compare before reapplying your edits. Avoid simultaneous edits: the game sends the entire sandbox configuration.
 [*] [b]1/2/5-minute days on a dedicated server[/b]: game clients cannot represent these day lengths (DayLength 28–30 in the settings file), so applying from the list manager or the game's admin panel also changes the day length. Copy the list instead, stop the server, back up and edit the settings file directly.
