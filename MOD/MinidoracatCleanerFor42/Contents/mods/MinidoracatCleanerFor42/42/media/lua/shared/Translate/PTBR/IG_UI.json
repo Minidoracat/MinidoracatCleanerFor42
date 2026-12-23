@@ -49,7 +49,7 @@
   "IGUI_MinidoracatCleaner_PickerPending": "Não enviada. Aguarde a sincronização. Copie o rascunho antes de reconectar.",
   "IGUI_MinidoracatCleaner_PickerUnchanged": "Lista igual. Não enviada. Gravação não confirmada.",
   "IGUI_MinidoracatCleaner_PickerStale": "A lista mudou. Não enviada. Copie o rascunho e reabra a lista.",
-  "IGUI_MinidoracatCleaner_TextTooLong": "'%1' é longo demais e não foi aplicado: %2 bytes, limite %3, %4 a mais. Encurte e aplique de novo; seu texto continua aqui.",
+  "IGUI_MinidoracatCleaner_TextTooLong": "%4 bytes a mais, não foi aplicado. Encurte '%1' e aplique de novo; seu texto continua aqui. (%2 / %3)",
   "IGUI_MinidoracatCleaner_PickerApplyFailed": "Falha ao aplicar: opção do sandbox não encontrada.",
   "IGUI_MinidoracatCleaner_PickerNoPermission": "Requer a permissão de opções do sandbox (admin).",
   "IGUI_MinidoracatCleaner_PickerValueLabel": "Valor do limite:",

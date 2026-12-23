@@ -49,7 +49,7 @@
   "IGUI_MinidoracatCleaner_PickerPending": "未送信。同期をお待ちください。再接続前に下書きをコピーしてください。",
   "IGUI_MinidoracatCleaner_PickerUnchanged": "変更なし。未送信です。保存は未確認です。",
   "IGUI_MinidoracatCleaner_PickerStale": "リスト変更のため未送信。下書きをコピーしてから開き直してください。",
-  "IGUI_MinidoracatCleaner_TextTooLong": "「%1」が長すぎるため適用していません：%2 バイト、上限 %3、%4 超過。短くしてから適用し直してください。入力内容は残っています。",
+  "IGUI_MinidoracatCleaner_TextTooLong": "%4 バイト超過のため適用していません。「%1」を短くして適用し直してください。入力内容は残っています。（%2／%3）",
   "IGUI_MinidoracatCleaner_PickerApplyFailed": "適用失敗：サンドボックス設定が見つかりません。",
   "IGUI_MinidoracatCleaner_PickerNoPermission": "サンドボックス設定の権限（管理者）が必要です。",
   "IGUI_MinidoracatCleaner_PickerValueLabel": "上限値：",

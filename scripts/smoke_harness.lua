@@ -1,7 +1,7 @@
 --[[
 用假的 PZ 全域驅動真正的 Core.lua / WorldScanner.lua / Commands.lua / AnimalScanner.lua /
 DropStamp.lua / Client.lua / Tooltip.lua / AnimalBreeding.lua / Picker.lua / WorldAudit.lua / Rewards.lua /
-RewardUI.lua，跑五十個情境並斷言結果。
+RewardUI.lua，跑五十一個情境並斷言結果。
 
     lua scripts/smoke_harness.lua        （在 repo 根目錄執行）
 
@@ -5137,8 +5137,8 @@ same:onApply()
 check(#packets == 6 and PICKER_HALO[#PICKER_HALO] == "IGUI_MinidoracatCleaner_PickerStale",
     "續編送出後清單又被別人改回時擋下舊草稿")
 
--- ⑫ 清單太長（卡 #579）：引擎把一個字串存成 short 長度＋UTF-8，超過 32767 bytes 伺服器整包讀壞、
---    單機讀檔整份沙盒設定重設（2026-12-24 實機）。送出前擋下，草稿與現值都不動
+-- ⑫ 清單太長（卡 #579）：引擎把一個字串存成 short 長度＋UTF-8，超過 32767 bytes 讀取端就錯位
+--    （2026-12-24 實機：清單變空或只剩開頭、設定沒套用，單機可能整份變回預設）。送出前擋下，草稿與現值都不動
 ;(function()
     local realGetText, realByte, realGetPlayer = getText, string.byte, getPlayer
     getPlayer = function() return pickerPlayer end
@@ -5206,20 +5206,28 @@ check(#packets == 6 and PICKER_HALO[#PICKER_HALO] == "IGUI_MinidoracatCleaner_Pi
         }, { __index = ISServerSandboxOptionsUI })
     end
     local ok = string.rep("a", 32767)
-    local halos = #PICKER_HALO
-    panel(ok, ok):onButtonApply("btn")
-    check(#applied == 1 and applied[1][2] == "btn" and #PICKER_HALO == halos, "原版面板：每欄都在 32767 以內照原版套用一次")
-    panel(ok .. "a", "x"):onButtonApply("btn")
-    check(#applied == 1 and lastHalo() == "IGUI_MinidoracatCleaner_TextTooLong|名稱:WorldItemRemovalList|32768|32767|1",
-        "原版面板：文字欄過長就不套用，提示點名是哪一欄")
-    panel("x", ok .. "abc"):onButtonApply("btn")
-    check(#applied == 1 and lastHalo() == "IGUI_MinidoracatCleaner_TextTooLong|名稱:Other.List|32770|32767|3",
-        "原版面板：其他 MOD 的欄位過長也會弄壞整包，一樣擋下")
-    string.byte = function() return 0x5B50 end
-    panel(string.rep("x", 10923), "x"):onButtonApply("btn")
-    string.byte = realByte
-    check(#applied == 1 and lastHalo() == "IGUI_MinidoracatCleaner_TextTooLong|名稱:WorldItemRemovalList|32769|32767|2",
-        "中文以位元組算：10923 個字＝32769 bytes 要擋（遊戲裡 # 只有 10923）")
+    for _, mode in ipairs({ "單機", "多人" }) do
+        isClient = function() return mode == "多人" end
+        local base, halos = #applied, #PICKER_HALO
+        panel(ok, ok):onButtonApply("btn")
+        check(#applied == base + 1 and applied[#applied][2] == "btn" and #PICKER_HALO == halos,
+            mode .. "原版面板：每欄都在 32767 以內照原版套用一次")
+        local p = panel(ok .. "a", "x")
+        p:onButtonApply("btn")
+        check(#applied == base + 1 and lastHalo() == "IGUI_MinidoracatCleaner_TextTooLong|名稱:WorldItemRemovalList|32768|32767|1",
+            mode .. "原版面板：文字欄過長就不套用，提示點名是哪一欄")
+        p.controls.WorldItemRemovalList = box(ok)
+        p:onButtonApply("btn")
+        check(#applied == base + 2 and applied[#applied][1] == p, mode .. "原版面板：同一個面板縮短後可以再套用")
+        panel("x", ok .. "abc"):onButtonApply("btn")
+        check(#applied == base + 2 and lastHalo() == "IGUI_MinidoracatCleaner_TextTooLong|名稱:Other.List|32770|32767|3",
+            mode .. "原版面板：其他 MOD 的欄位過長也會弄壞整包，一樣擋下")
+        string.byte = function() return 0x5B50 end
+        panel(string.rep("x", 10923), "x"):onButtonApply("btn")
+        string.byte = realByte
+        check(#applied == base + 2 and lastHalo() == "IGUI_MinidoracatCleaner_TextTooLong|名稱:WorldItemRemovalList|32769|32767|2",
+            mode .. "中文以位元組算：10923 個字＝32769 bytes 要擋（遊戲裡 # 只有 10923）")
+    end
     getText, getPlayer = realGetText, realGetPlayer
 end)()
 
@@ -6965,11 +6973,13 @@ print("情境五十一：說明文字與實際行為一致（高容忍單一項�
 ;(function()
 local sv = SandboxVars.MinidoracatCleanerFor42
 local saved = { sv.HighToleranceMaxPerType, sv.HighToleranceMaxPerTypeArea }
--- 25 件沒有丟棄者標記的地上物，跑完警告輪與清理輪後剩幾件
-local function remain(fullType, perChunk, perArea)
+-- 沒有丟棄者標記的地上物，跑完警告輪與清理輪後剩幾件。預設 25 件全在同一個區塊；給了 twoChunks 就兩個相鄰區塊各 13 件
+local function remain(fullType, perChunk, perArea, twoChunks)
     for key in pairs(world) do world[key] = nil end
     sv.HighToleranceMaxPerType, sv.HighToleranceMaxPerTypeArea = perChunk, perArea
-    for i = 1, 25 do putOnFloor(96 + (i % 8), 96, 0, makeItem(fullType, nil)) end
+    for i = 1, twoChunks and 26 or 25 do
+        putOnFloor(96 + (twoChunks and (i % 2) * 8 or i % 8), 96, 0, makeItem(fullType, nil))
+    end
     for _ = 1, 2 do
         nowMs = nowMs + 61000
         runTicks(600)
@@ -6979,6 +6989,8 @@ end
 check(remain("Base.H51a", 0, 20) == 20, "高容忍：區塊上限 0、區域上限 20 → 照樣清到 20")
 check(remain("Base.H51b", 20, 0) == 20, "高容忍：區塊上限 20、區域上限 0 → 照樣清到 20")
 check(remain("Base.H51c", 0, 0) == 25, "高容忍：兩項都 0 → 完全不清")
+check(remain("Base.H51d", 0, 20, true) == 20, "高容忍：兩區塊各 13 件、只開區域上限 20 → 合計清到 20")
+check(remain("Base.H51e", 20, 0, true) == 26, "高容忍：兩區塊各 13 件、只開區塊上限 20 → 都沒超過，不清")
 sv.HighToleranceMaxPerType, sv.HighToleranceMaxPerTypeArea = saved[1], saved[2]
 
 -- 各語言「兩倍」的寫法；行為由情境三十二、四十的 emergency 斷言釘住
@@ -6995,14 +7007,23 @@ for lang, twice in pairs(TWICE) do
     end
     for _, pair in ipairs({
         { "HighToleranceMaxPerType", "HighToleranceMaxPerTypeArea" },
+        { "HighToleranceMaxPerType", "TouchTraceEnabled" }, -- 沒有標記就算高容忍，只在記錄開啟時成立
+        { "HighToleranceList", "TouchTraceEnabled" },
         { "MaxGlobalAnimalsPerGroup", "AnimalGlobalLimitOverrides" },
         { "MaxZoneAnimalsPerGroup", "AnimalZoneLimitOverrides" },
         { "MaxRanchBreedingPerGroup", "RanchBreedingOverrides" },
     }) do
         local title = text(pair[2])
         if title == "" or not text(pair[1] .. "_tooltip"):find(title, 1, true) then
-            missing[#missing + 1] = pair[1] .. " 沒寫設 0 時「" .. title .. "」仍有效"
+            missing[#missing + 1] = pair[1] .. " 沒提到「" .. title .. "」"
         end
+    end
+    -- 通知會截字（舊版框架只有一行）：超出多少要排在欄位名稱前面，才一定看得到
+    local ig = assert(io.open(MEDIA .. "/shared/Translate/" .. lang .. "/IG_UI.json", "rb"))
+    local tooLong = ig:read("*a"):match('"IGUI_MinidoracatCleaner_TextTooLong": "(.-)",?\r?\n') or ""
+    ig:close()
+    if tooLong:match("%%(%d)") ~= "4" or not tooLong:find("%1", 1, true) then
+        missing[#missing + 1] = "清單過長的提示沒把超出量放在最前面"
     end
     check(#missing == 0, lang .. "：說明寫出全部例外" .. (#missing > 0 and "——" .. table.concat(missing, "；") or ""))
 end

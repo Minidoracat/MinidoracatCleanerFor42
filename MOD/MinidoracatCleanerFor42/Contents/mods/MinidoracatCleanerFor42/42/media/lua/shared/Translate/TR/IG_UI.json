@@ -49,7 +49,7 @@
   "IGUI_MinidoracatCleaner_PickerPending": "Gönderilmedi. Eşitlemeyi bekleyin. Yeniden bağlanmadan önce taslağı kopyalayın.",
   "IGUI_MinidoracatCleaner_PickerUnchanged": "Liste aynı. Gönderilmedi. Kayıt doğrulanmadı.",
   "IGUI_MinidoracatCleaner_PickerStale": "Liste değişti. Gönderilmedi. Taslağı kopyalayıp listeyi yeniden açın.",
-  "IGUI_MinidoracatCleaner_TextTooLong": "'%1' çok uzun olduğu için uygulanmadı: %2 bayt, sınır %3, %4 fazla. Kısaltıp yeniden uygulayın; metniniz duruyor.",
+  "IGUI_MinidoracatCleaner_TextTooLong": "%4 bayt fazla, uygulanmadı. '%1' alanını kısaltıp yeniden uygulayın; metniniz duruyor. (%2 / %3)",
   "IGUI_MinidoracatCleaner_PickerApplyFailed": "Uygulanamadı: sandbox seçeneği bulunamadı.",
   "IGUI_MinidoracatCleaner_PickerNoPermission": "Sandbox seçenekleri izni (yönetici) gerekir.",
   "IGUI_MinidoracatCleaner_PickerValueLabel": "Sınır değeri:",

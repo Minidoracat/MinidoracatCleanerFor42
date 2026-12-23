@@ -45,7 +45,7 @@
   "Sandbox_MinidoracatCleanerItems": "Minidoracat Cleaner - 아이템",
   "Sandbox_MinidoracatCleanerAnimals": "Minidoracat Cleaner - 동물",
   "Sandbox_MinidoracatCleanerFor42_HighToleranceMaxPerType": "청크당 한도(고허용)",
-  "Sandbox_MinidoracatCleanerFor42_HighToleranceMaxPerType_tooltip": "고허용 아이템의 청크당 한도입니다. 두 종류의 아이템이 이 느슨한 값을 씁니다: (1) 버린 사람 기록이 없는 아이템 - 월드가 생성한 나뭇가지와 풀, 또는 이 모드를 설치하기 전부터 땅에 있던 모든 것, (2) 아래 고허용 목록에 있는 아이템. 일반 한도와 따로 세므로, 월드가 생성한 통나무 100개와 누군가 버린 통나무 150개가 있으면 그 150개 중 초과분만 정리합니다. 0으로 설정하면 이 청크당 한도만 꺼집니다. '검사 범위 한도(고허용)'가 0이 아니면 여전히 정리하며, 둘 다 0일 때만 고허용 아이템을 전혀 정리하지 않습니다.",
+  "Sandbox_MinidoracatCleanerFor42_HighToleranceMaxPerType_tooltip": "고허용 아이템의 청크당 한도입니다. 두 종류의 아이템이 이 느슨한 값을 씁니다: (1) 버린 사람 기록이 없는 아이템 - 월드가 생성한 나뭇가지와 풀, 또는 이 모드를 설치하기 전부터 땅에 있던 모든 것('아이템을 버린/옮긴 사람 기록'이 켜져 있을 때만), (2) 아래 고허용 목록에 있는 아이템. 일반 한도와 따로 세므로, 월드가 생성한 통나무 100개와 누군가 버린 통나무 150개가 있으면 그 150개 중 초과분만 정리합니다. 0으로 설정하면 이 청크당 한도만 꺼집니다. '검사 범위 한도(고허용)'가 0이 아니면 여전히 정리하며, 둘 다 0일 때만 고허용 아이템을 전혀 정리하지 않습니다.",
   "Sandbox_MinidoracatCleanerFor42_HighToleranceMaxPerTypeArea": "검사 범위 한도(고허용)",
   "Sandbox_MinidoracatCleanerFor42_HighToleranceMaxPerTypeArea_tooltip": "고허용 아이템의 검사 범위 합계입니다(플레이어마다 따로 셈). 0으로 설정하면 고허용 아이템은 범위 한도에서 제외됩니다.",
   "Sandbox_MinidoracatCleanerFor42_HighToleranceList": "고허용 아이템 목록",

@@ -49,7 +49,7 @@
   "IGUI_MinidoracatCleaner_PickerPending": "Non envoyé. Attendez la synchro. Copiez le brouillon avant reconnexion.",
   "IGUI_MinidoracatCleaner_PickerUnchanged": "Liste identique. Non envoyée. Sauvegarde non confirmée.",
   "IGUI_MinidoracatCleaner_PickerStale": "Liste modifiée. Non envoyée. Copiez le brouillon puis rouvrez la liste.",
-  "IGUI_MinidoracatCleaner_TextTooLong": "'%1' est trop long et n'a pas été appliqué : %2 octets, maximum %3, %4 de trop. Raccourcissez puis appliquez à nouveau ; votre texte est conservé.",
+  "IGUI_MinidoracatCleaner_TextTooLong": "%4 octets de trop, rien n'a été appliqué. Raccourcissez '%1' et réappliquez ; votre texte est conservé. (%2 / %3)",
   "IGUI_MinidoracatCleaner_PickerApplyFailed": "Échec de l'application : option bac à sable introuvable.",
   "IGUI_MinidoracatCleaner_PickerNoPermission": "Nécessite la permission des options bac à sable (admin).",
   "IGUI_MinidoracatCleaner_PickerValueLabel": "Valeur limite :",
