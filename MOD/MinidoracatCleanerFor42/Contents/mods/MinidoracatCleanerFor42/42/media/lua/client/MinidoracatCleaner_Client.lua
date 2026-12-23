@@ -39,11 +39,9 @@ local function describeDetail(kind, detail)
         return nil
     end
     if kind == "items" then
-        -- fullType → 顯示名稱（ISInventoryPaneContextMenu.lua:1861 同款）
-        local script = getScriptManager():FindItem(detail)
-        if script then
-            return script:getDisplayName()
-        end
+        -- 不用 script:getDisplayName()：車輛零件的三種車型同名，只有這支會加上車型
+        -- （LuaManager.java:8671；查不到時原樣回傳 fullType）
+        return getItemName(detail)
     elseif kind == "animals" then
         -- 本 MOD 自己的群組鍵優先，vanilla 的 IGUI_Animal_Group_* 只當 fallback。
         -- vanilla **確實有**這套群組鍵（原版 IG_UI.json 共 11 個群組），但不能直接拿來用：
@@ -290,6 +288,79 @@ local function flushTouch()
     end
 end
 
+-- 從主背包以外丟到地上：引擎不會通知 Lua，只能在開始搬之前先告訴伺服器要丟哪幾件
+-- （伺服器端的核對與理由見 server/MinidoracatCleaner_DropWatch.lua）
+local dropSeq = 0
+-- 交易編號 → { player, seq }；取消要用原本那位玩家送（分割畫面）
+local dropIntents = {}
+
+-- 描述來源容器，讓伺服器找得到同一個；主背包頂層、地板與認不出來的回 nil
+local function describeSource(character, src)
+    local root = src:getOutermostContainer()
+    local bag = src:getContainingItem()
+    if root == character:getInventory() then return bag and { bag = bag:getID() } end
+    local part = root:getVehiclePart()
+    if part then
+        return { v = part:getVehicle():getId(), p = part:getIndex(), bag = root ~= src and bag:getID() or nil }
+    end
+    -- 地上袋子裡的小袋子原版開不了，不處理
+    if root ~= src then return nil end
+    local object = bag and bag:getWorldItem() or root:getParent()
+    local square = object and object:getSquare()
+    if not square then return nil end
+    local desc = { x = square:getX(), y = square:getY() }
+    if bag then
+        desc.g, desc.w = bag:getID(), object:getWorldObjectIndex()
+    elseif instanceof(object, "IsoDeadBody") then
+        desc.c = object:getStaticMovingObjectIndex()
+    else
+        desc.o, desc.i = object:getObjectIndex(), object:getContainerIndex(root)
+    end
+    return desc
+end
+
+local function sendDropIntent(character, items, src, dest)
+    -- 撿地上的東西也走同一支，items 是 nil（ISGrabItemAction.lua:57）
+    if not items or not src or not dest or dest:getType() ~= "floor" then return nil end
+    local square = character:getCurrentSquare()
+    local source = square and describeSource(character, src)
+    if not source then return nil end
+    local ids = {}
+    for i, item in ipairs(items) do ids[i] = item:getID() end
+    dropSeq = dropSeq + 1
+    sendClientCommand(character, Cleaner.COMMAND_MODULE, "dropIntent", {
+        seq = dropSeq, ids = ids, src = source, x = square:getX(), y = square:getY(),
+    })
+    return { player = character, seq = dropSeq }
+end
+
+local function cancelDropIntent(intent)
+    sendClientCommand(intent.player, Cleaner.COMMAND_MODULE, "dropCancel", { seq = intent.seq })
+end
+
+local function installDropIntent()
+    local originalCreate = createItemTransaction
+    function createItemTransaction(character, items, src, dest)
+        -- 登記要比交易先送；登記出錯也不能擋住玩家搬東西
+        local ok, intent = pcall(sendDropIntent, character, items, src, dest)
+        local id = originalCreate(character, items, src, dest)
+        if ok and intent then
+            if id == 0 then cancelDropIntent(intent) else dropIntents[id] = intent end
+        end
+        return id
+    end
+
+    local originalRemove = removeItemTransaction
+    function removeItemTransaction(id, isCanceled)
+        local intent = id and dropIntents[id]
+        if intent then
+            dropIntents[id] = nil
+            if isCanceled then cancelDropIntent(intent) end
+        end
+        return originalRemove(id, isCanceled)
+    end
+end
+
 local function installTouchReporters()
     if Cleaner._touchReportersInstalled then
         return
@@ -316,6 +387,30 @@ local function installTouchReporters()
     end
 
     Events.OnTick.Add(flushTouch)
+    installDropIntent()
+end
+
+-- 剛落地的在清單最後面；腳邊堆了上千件也只往回找這麼多
+local DROP_ACK_SCAN_LIMIT = 500
+
+-- 伺服器蓋好丟棄者的通知：原版落地封包比蓋章早送出，這裡把同樣的兩個章寫進本地副本
+local function applyDropAck(args)
+    if not args or type(args.ids) ~= "table" then return end
+    local square = getCell():getGridSquare(args.x or 0, args.y or 0, args.z or 0)
+    if not square then return end
+    local wanted, left = {}, 0
+    for _, id in ipairs(args.ids) do wanted[id], left = true, left + 1 end
+    local worldObjects = square:getWorldObjects()
+    local last = worldObjects:size() - 1
+    for i = last, math.max(0, last - DROP_ACK_SCAN_LIMIT + 1), -1 do
+        if left == 0 then return end
+        local item = worldObjects:get(i):getItem()
+        if item and wanted[item:getID()] then
+            Cleaner.stampDrop(item, args.name)
+            Cleaner.writeTouch(item, args.name, args.at)
+            left = left - 1
+        end
+    end
 end
 
 local function applyTouchAck(args)
@@ -373,6 +468,8 @@ local function onServerCommand(module, command, args)
         Cleaner.refreshUI()
     elseif command == "touchAck" then
         applyTouchAck(args)
+    elseif command == "dropAck" then
+        applyDropAck(args)
     elseif command == "placedInfo" and Cleaner.showPlacedInfo then
         Cleaner.showPlacedInfo(args)
     elseif command == "sandboxText" then

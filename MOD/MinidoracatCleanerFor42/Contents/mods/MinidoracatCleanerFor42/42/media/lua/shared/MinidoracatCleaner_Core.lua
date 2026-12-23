@@ -1294,7 +1294,7 @@ local function indexContainer(ctx, container)
     end
 end
 
-local function squareAccessible(square, playerObj, playerSquare)
+function Cleaner.squareAccessible(square, playerObj, playerSquare)
     if not isServer() then
         return true
     end
@@ -1418,7 +1418,7 @@ function Cleaner.buildAccessibleIndex(playerObj, range, wantedIds)
         for x = px - range, px + range do
             if Cleaner.chebyshevDistance(px, py, x, y) <= range then
                 local square = getCell():getGridSquare(x, y, pz)
-                if square and squareAccessible(square, playerObj, playerSquare) then
+                if square and Cleaner.squareAccessible(square, playerObj, playerSquare) then
                     indexSquare(ctx, square, playerObj, seenVehicles)
                     if indexShouldStop(ctx) then
                         return finishIndex(ctx)

@@ -1,6 +1,6 @@
 {
   "Sandbox_MinidoracatCleanerFor42_AllowManualDelete": "允許手動刪除",
-  "Sandbox_MinidoracatCleanerFor42_AllowManualDelete_tooltip": "在多人遊戲中，允許一般玩家刪除自己物品欄或附近世界容器內選取的物品。",
+  "Sandbox_MinidoracatCleanerFor42_AllowManualDelete_tooltip": "在多人遊戲中，允許玩家刪除自己物品欄、附近容器裡與地上選取的物品。關閉後所有人都不能手動刪除，管理員也一樣，地上的物品也不能刪。單機不受影響。",
   "Sandbox_MinidoracatCleanerFor42_ItemCleanupEnabled": "啟用物品清理",
   "Sandbox_MinidoracatCleanerFor42_ItemCleanupEnabled_tooltip": "這一整個分類的總開關。關閉後完全不掃描地面物品、也不清理，下方所有上限與清單都不生效（不必再把它們逐一改成 0）。附帶影響：修復「被舊版清理弄成空殼卻仍顯示滿架」的容器那條自動修復，也掛在同一套週期掃描上，關閉本項會一併停止。",
   "Sandbox_MinidoracatCleanerFor42_AnimalCleanupEnabled": "啟用動物清理",
@@ -16,7 +16,7 @@
   "Sandbox_MinidoracatCleanerFor42_ProtectList": "物品保護清單",
   "Sandbox_MinidoracatCleanerFor42_ProtectList_tooltip": "永不自動清理的物品。請填物品 ID（如 Base.Nails）或英文名稱；填名稱的一部分即可，但只有 1 到 2 個字母的項目要整個單字相符（如 TV）。翻譯名稱（例如「子彈」）只在單機有效：多人伺服器每次重開都會把本欄的非英文字（中文、帶重音的字母等）損毀，並在管理員進服時提醒。半形逗號、全形逗號或分號分隔。",
   "Sandbox_MinidoracatCleanerFor42_TouchTraceEnabled": "記錄物品丟棄者與操作者",
-  "Sandbox_MinidoracatCleanerFor42_TouchTraceEnabled_tooltip": "記錄每件物品最後是誰丟的、以及最後是誰在容器間搬動的（含時間，依每位玩家的本地時區顯示），整理自己身上的物品（自身背包之間）不會記錄。兩者皆顯示於物品提示資訊；清理紀錄檔也會一併記下丟棄者。關閉則完全不記錄。",
+  "Sandbox_MinidoracatCleanerFor42_TouchTraceEnabled_tooltip": "記錄每件物品最後是誰丟的、以及最後是誰在容器間搬動的（含時間，依每位玩家的本地時區顯示），整理自己身上的物品（自身背包之間）不會記錄。兩者皆顯示於物品提示資訊；清理紀錄檔也會一併記下丟棄者。關閉則完全不記錄；沒列進「高容忍物品清單」的原生木頭、石頭和地上的舊物品，也會改用一般上限（預設較低），更早被清理。",
   "Sandbox_MinidoracatCleanerFor42_DebugMenuEnabled": "顯示動物生成除錯選單",
   "Sandbox_MinidoracatCleanerFor42_DebugMenuEnabled_tooltip": "在世界右鍵選單加上「批量生成動物」項目。這是用來測試清理上限的作弊／測試工具，故預設關閉。以 -debug 啟動遊戲時一律可用。「清單產生器」屬設定輔助工具，不受本選項影響。",
   "Sandbox_MinidoracatCleanerFor42_MaxAnimalsPerGroup": "清除上限：非圈養（玩家周邊）",

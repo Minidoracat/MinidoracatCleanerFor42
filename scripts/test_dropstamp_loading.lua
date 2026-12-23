@@ -84,6 +84,7 @@ for _, mode in ipairs({ "SP", "MP client", "dedicated" }) do
             setDrawDirty = function() end,
             AddItem = function(self, item) self.item = item end,
             Remove = function(self, item) assert(self.item == item); self.item = nil end,
+            contains = function(self, item) return self.item == item end,
         }
         inventory.DoRemoveItem = inventory.Remove
         local character = {
@@ -139,6 +140,9 @@ for _, mode in ipairs({ "SP", "MP client", "dedicated" }) do
         end
         local obj = item()
         local before = dirty
+        check(env.ISDropWorldItemAction.complete({ item = obj, character = character, sq = square }) == false
+            and not obj.world and cleaner.readDrop(obj) == nil and cleaner.readTouch(obj) == nil and dirty == before,
+            mode .. ": 東西已不在身上、原版沒放，就不蓋章")
         fire("OnProcessTransaction", "dropOnFloor", character, obj, nil, nil, { square = square })
         check(stamped(obj) and dirty == before + 1, mode .. ": dropOnFloor 事件雙章與 dirty 保留")
         env.SandboxVars.MinidoracatCleanerFor42.TouchTraceEnabled = false

@@ -60,6 +60,10 @@ local function installDropHooks()
 
     local originalWorldComplete = ISDropWorldItemAction.complete
     function ISDropWorldItemAction:complete()
+        -- 東西已經不在身上時原版什麼都不放、直接回 false；這時蓋章會把原生或別人的東西標成他丟的
+        if not self.item or not self.character:getInventory():contains(self.item) then
+            return originalWorldComplete(self)
+        end
         stamp(self.item, self.character)
         local result = originalWorldComplete(self)
         stamp(self.item, self.character)

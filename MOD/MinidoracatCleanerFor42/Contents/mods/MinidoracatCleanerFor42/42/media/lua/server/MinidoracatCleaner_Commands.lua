@@ -324,13 +324,17 @@ end
 -- 任意偽造字串可讓 lastCommandAt 無界成長（記憶體 DoS）；table lookup 對非字串
 -- command 也安全（字串串接則會拋例外）
 local HANDLERS = { deleteItems = deleteItems, touch = touchItems, placedQuery = placedQuery,
-    sandboxTextQuery = sandboxTextQuery, rewardStatusQuery = rewardStatusQuery, rewardPeek = rewardPeek }
+    sandboxTextQuery = sandboxTextQuery, rewardStatusQuery = rewardStatusQuery, rewardPeek = rewardPeek,
+    -- 執行時才查：DropWatch 依檔名順序載在本檔之後
+    dropIntent = function(playerObj, args) Cleaner.DropWatch.claim(playerObj, args) end,
+    dropCancel = function(playerObj, args) Cleaner.DropWatch.cancel(playerObj, args) end }
 -- 各 command 的最小間隔（ms）。touch 放寬到 1000：client 端以 ≥1.1 秒間隔聚合送出
 -- （Client.lua flushTouch），正常玩家不會撞到；偽造洪水觸發周遭掃描的速率則被砍到 1/s。
 -- sandboxTextQuery 每次登入只送一次，對管理員要走訪全部 item script。
--- rewardPeek 每開一次右鍵選單送一次，客戶端自己也隔 900ms 才送（RewardUI.lua PEEK_GAP_MS）
+-- rewardPeek 每開一次右鍵選單送一次，客戶端自己也隔 900ms 才送（RewardUI.lua PEEK_GAP_MS）。
+-- dropIntent／dropCancel 的頻率由 DropWatch 自己管：固定間隔會把網路擠在一起到的誠實批次丟掉
 local MIN_INTERVAL = { deleteItems = 250, touch = 1000, placedQuery = 500, sandboxTextQuery = 10000,
-    rewardStatusQuery = 5000, rewardPeek = 400 }
+    rewardStatusQuery = 5000, rewardPeek = 400, dropIntent = 0, dropCancel = 0 }
 
 local function onClientCommand(module, command, playerObj, args)
     if module ~= Cleaner.COMMAND_MODULE or not playerObj then

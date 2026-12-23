@@ -1,7 +1,7 @@
 --[[
 用假的 PZ 全域驅動真正的 Core.lua / WorldScanner.lua / Commands.lua / AnimalScanner.lua /
 DropStamp.lua / Client.lua / Tooltip.lua / AnimalBreeding.lua / Picker.lua / WorldAudit.lua / Rewards.lua /
-RewardUI.lua，跑五十一個情境並斷言結果。
+RewardUI.lua／DropWatch.lua，跑五十三個情境並斷言結果。
 
     lua scripts/smoke_harness.lua        （在 repo 根目錄執行）
 
@@ -132,6 +132,11 @@ RewardUI.lua，跑五十一個情境並斷言結果。
             （排在情境四十之後，共用同一套農場 fixture）
 情境五十一：說明文字與實際行為一致（卡 #579）——高容忍的兩項上限各自獨立，單一項設 0 照樣清、兩項都 0
             才不清；各語言說明寫出另一項、覆寫的例外（引用的選項名與介面上的標題一致）與超過 2 倍不先警告
+            （另含：手動刪除關掉後管理員與地上物品也不能刪、關閉記錄後原生物與舊物改用一般上限）
+情境五十二：多人從身上背包、箱子、屍體、地上的袋子、車廂拖到地上也記丟棄者——登記時伺服器親眼看到東西在拿得到的
+            容器裡、落地時同一實例落在登記的那一格才蓋；取消、過期、死亡、離線、換手、拆箱、兩人搶同一件、
+            封包亂序、偽造的來源一律不蓋；客戶端先送登記再開始搬、取消用原本那位玩家送、補章通知寫回本地
+情境五十三：清理警告與完成通知的車輛零件帶車型
 
 為什麼需要它：luac -p 只驗語法，抓不到「改了函式簽章但漏改呼叫點」這類執行期錯誤——
 hotspotKey 從兩參數改成三參數時漏改了 processDeleteQueue 的呼叫點，要等第一件物品真的被
@@ -797,6 +802,7 @@ end
 require "MinidoracatCleaner_Core"
 require "MinidoracatCleaner_WorldScanner"
 require "MinidoracatCleaner_Commands"
+require "MinidoracatCleaner_DropWatch"
 -- AnimalScanner：本次新增的 `*`／`all` sentinel 消費點與 remove 分幀都在它的 onTick 裡，
 -- 不載入就只能靠測試自己複製判定式（review 抓到的空轉假通過）。ANIMAL_ROSTER 預設 nil，
 -- 所以它掛進 tickHandlers 後對既有情境是 no-op。
@@ -6996,6 +7002,12 @@ sv.HighToleranceMaxPerType, sv.HighToleranceMaxPerTypeArea = saved[1], saved[2]
 -- 各語言「兩倍」的寫法；行為由情境三十二、四十的 emergency 斷言釘住
 local TWICE = { CH = "2 倍", CN = "2 倍", JP = "2倍", KO = "2배", EN = "twice", DE = "Doppelten", FR = "double", PL = "dwukrotno",
     RU = "вдвое", TR = "iki kat", ES = "doble", AR = "doble", ES_CL = "doble", ES_MX = "doble", PTBR = "dobro", PT = "dobro" }
+-- 各語言的「管理員」與「地上」
+local NOBODY = { CH = { "管理員", "地上" }, CN = { "管理员", "地上" }, JP = { "管理者", "地面" }, KO = { "관리자", "바닥" },
+    EN = { "admins", "ground" }, DE = { "Admins", "Boden" }, FR = { "admins", "sol" }, PL = { "admini", "ziemi" },
+    RU = { "администраторы", "на земле" }, TR = { "yöneticiler", "yerdeki" }, ES = { "administradores", "suelo" },
+    PTBR = { "admins", "chão" } }
+NOBODY.AR, NOBODY.ES_CL, NOBODY.ES_MX, NOBODY.PT = NOBODY.ES, NOBODY.ES, NOBODY.ES, NOBODY.PTBR
 for lang, twice in pairs(TWICE) do
     local fh = assert(io.open(MEDIA .. "/shared/Translate/" .. lang .. "/Sandbox.json", "rb"))
     local json = fh:read("*a")
@@ -7009,6 +7021,7 @@ for lang, twice in pairs(TWICE) do
         { "HighToleranceMaxPerType", "HighToleranceMaxPerTypeArea" },
         { "HighToleranceMaxPerType", "TouchTraceEnabled" }, -- 沒有標記就算高容忍，只在記錄開啟時成立
         { "HighToleranceList", "TouchTraceEnabled" },
+        { "TouchTraceEnabled", "HighToleranceList" }, -- 關閉記錄後，沒列進清單的原生物與舊物改用一般上限
         { "MaxGlobalAnimalsPerGroup", "AnimalGlobalLimitOverrides" },
         { "MaxZoneAnimalsPerGroup", "AnimalZoneLimitOverrides" },
         { "MaxRanchBreedingPerGroup", "RanchBreedingOverrides" },
@@ -7016,6 +7029,12 @@ for lang, twice in pairs(TWICE) do
         local title = text(pair[2])
         if title == "" or not text(pair[1] .. "_tooltip"):find(title, 1, true) then
             missing[#missing + 1] = pair[1] .. " 沒提到「" .. title .. "」"
+        end
+    end
+    -- 手動刪除關掉後，管理員與地上的物品也一樣不能刪（Commands.lua、ContextMenu.lua 不分身分與位置）
+    for _, word in ipairs(NOBODY[lang]) do
+        if not text("AllowManualDelete_tooltip"):find(word, 1, true) then
+            missing[#missing + 1] = "AllowManualDelete 沒寫「" .. word .. "」"
         end
     end
     -- 通知會截字（舊版框架只有一行）：超出多少要排在欄位名稱前面，才一定看得到
@@ -7027,6 +7046,744 @@ for lang, twice in pairs(TWICE) do
     end
     check(#missing == 0, lang .. "：說明寫出全部例外" .. (#missing > 0 and "——" .. table.concat(missing, "；") or ""))
 end
+end)()
+
+print()
+print("情境五十二：多人從背包／箱子／車廂丟到地上也記丟棄者（卡 #579）")
+;(function()
+local C = MinidoracatCleaner
+local sv = SandboxVars.MinidoracatCleanerFor42
+local saved = { cell = getCell, vehicle = getVehicleById, online = getPlayerByOnlineID, inst = instanceof,
+    dirty = C.markDirty, cleanup = sv.ItemCleanupEnabled, trace = sv.TouchTraceEnabled, roster = onlineRoster,
+    safe = safehouseAllows, client = isClient, send = sendClientCommand, debug = sv.DebugMenuEnabled }
+sv.ItemCleanupEnabled = false
+nowMs = nowMs + 1000000
+
+-- Java 清單越界會丟例外；這裡直接炸，偽造的索引沒先驗範圍就會轉紅
+local floorWalks = 0
+local function strict(items, counted)
+    return {
+        size = function() return #items end,
+        get = function(_, i)
+            assert(type(i) == "number" and i >= 0 and i < #items, "Java 清單越界：" .. tostring(i))
+            if counted then floorWalks = floorWalks + 1 end
+            return items[i + 1]
+        end,
+    }
+end
+local squares = {}
+local function square(x, y, z)
+    local key = x .. "," .. y .. "," .. (z or 0)
+    if not squares[key] then
+        local sq = { objs = {}, bodies = {}, floor = {}, blocked = false }
+        function sq:getX() return x end
+        function sq:getY() return y end
+        function sq:getZ() return z or 0 end
+        function sq:getObjects() return strict(self.objs) end
+        function sq:getStaticMovingObjects() return strict(self.bodies) end
+        function sq:getWorldObjects() return strict(self.floor, true) end
+        function sq:isBlockedTo() return self.blocked end
+        function sq:getVehicleContainer() return self.vehicle end
+        squares[key] = sq
+    end
+    return squares[key]
+end
+getCell = function()
+    return { getGridSquare = function(_, x, y, z) return squares[x .. "," .. y .. "," .. z] end,
+        getAnimals = function() return nil end, getChunkForGridSquare = function() return nil end }
+end
+instanceof = function(obj, class) return type(obj) == "table" and obj.class == class end
+local function indexIn(list, obj)
+    for i, o in ipairs(list) do if o == obj then return i - 1 end end
+    return -1
+end
+
+local function box()
+    local c = { items = {} }
+    function c:getItems() return strict(self.items) end
+    function c:getItemWithID(id)
+        for _, it in ipairs(self.items) do if it.id == id then return it end end
+    end
+    function c:getItemWithIDRecursiv(id)
+        for _, it in ipairs(self.items) do
+            if it.id == id then return it end
+            local found = it.inside and it.inside:getItemWithIDRecursiv(id)
+            if found then return found end
+        end
+    end
+    function c:getContainingItem() return self.bag end
+    function c:getParent() return self.parent end
+    function c:getVehiclePart() return self.part end
+    function c:getType() return self.kind or "crate" end
+    function c:getOutermostContainer()
+        local top = self
+        while top.bag and top.bag.container do top = top.bag.container end
+        return top
+    end
+    function c:getCharacter() return self:getOutermostContainer().owner end
+    function c:put(it)
+        if it.container then it.container:take(it) end
+        self.items[#self.items + 1] = it
+        it.container = self
+        return it
+    end
+    function c:take(it)
+        for i, o in ipairs(self.items) do if o == it then table.remove(self.items, i) break end end
+        it.container = nil
+    end
+    return c
+end
+local nextThing = 520000
+local function thing(dropper)
+    nextThing = nextThing + 1
+    local it = { id = nextThing, md = {} }
+    if dropper then it.md.MIC42_d = dropper end
+    function it:getID() return self.id end
+    function it:getFullType() return "Base.Probe52" end
+    function it:hasModData() return next(self.md) ~= nil end
+    function it:getModData() return self.md end
+    function it:getWorldItem() return self.world end
+    function it:getContainer() return self.container end
+    return it
+end
+local function bagItem()
+    local it = thing()
+    it.class, it.inside = "InventoryContainer", box()
+    it.inside.bag = it
+    function it:getInventory() return self.inside end
+    return it
+end
+-- 引擎的純 Java 落地：同一個實例離開容器、變成那一格的世界物件，沒有任何 Lua 事件
+local function land(it, sq)
+    if it.container then it.container:take(it) end
+    local wo = { class = "IsoWorldInventoryObject" }
+    function wo:getItem() return it end
+    function wo:getSquare() return sq end
+    function wo:getWorldObjectIndex() return indexIn(sq.floor, wo) end
+    function wo:getObjectIndex() return indexIn(sq.objs, wo) end
+    function wo:getStaticMovingObjectIndex() return -1 end
+    sq.floor[#sq.floor + 1], sq.objs[#sq.objs + 1] = wo, wo
+    it.world = wo
+    return wo
+end
+local function furniture(sq, class)
+    local o = { class = class or "IsoObject", boxes = {}, sq = sq }
+    function o:getObjectIndex() return indexIn(sq.objs, o) end
+    function o:getStaticMovingObjectIndex() return indexIn(sq.bodies, o) end
+    function o:getSquare() return sq end
+    function o:getContainerCount() return #self.boxes end
+    function o:getContainerByIndex(i) return self.boxes[i + 1] end
+    function o:getContainerIndex(c) return indexIn(self.boxes, c) end
+    function o:getContainer() return self.boxes[1] end
+    function o:isLockedToCharacter() return self.locked == true end
+    function o:addBox() local c = box(); c.parent = o; self.boxes[#self.boxes + 1] = c; return c end
+    return o
+end
+local function person(name, id, x, y)
+    local p = { name = name, id = id, x = x, y = y, z = 0, inv = box() }
+    p.inv.owner = p
+    square(x, y)
+    function p:getX() return self.x end
+    function p:getY() return self.y end
+    function p:getZ() return self.z end
+    function p:getUsername() return self.name end
+    function p:getOnlineID() return self.id end
+    function p:getCurrentSquare() return square(self.x, self.y, self.z) end
+    function p:getInventory() return self.inv end
+    function p:isDead() return self.dead == true end
+    function p:getVehicle() return self.riding end
+    return p
+end
+local ann, bob
+local online = {}
+getPlayerByOnlineID = function(id) return online[id] end
+local vehicles = {}
+getVehicleById = function(id) return vehicles[id] end
+local dirtied = {}
+C.markDirty = function(sq) dirtied[#dirtied + 1] = sq end
+local function reset()
+    squares, dirtied, floorWalks = {}, {}, 0
+    ann, bob = person("ann", 1, 10, 10), person("bob", 2, 14, 10)
+    online = { [1] = ann, [2] = bob }
+    onlineRoster = { ann, bob }
+    safehouseAllows = true
+    sv.TouchTraceEnabled = true
+    nowMs = nowMs + 60000
+end
+local seqs = 0
+local function command(p, name, args)
+    for _, fn in ipairs(clientCommandHandlers) do fn("MinidoracatCleaner", name, p, args) end
+end
+-- 送一批登記；回傳這批的序號
+local function intent(p, src, items, over)
+    seqs = seqs + 1
+    local ids = {}
+    for i, it in ipairs(items) do ids[i] = it.id end
+    local args = { seq = seqs, ids = ids, src = src, x = p.x, y = p.y }
+    for k, v in pairs(over or {}) do args[k] = v end
+    nowMs = nowMs + 200
+    command(p, "dropIntent", args)
+    return args.seq
+end
+local function by(it) return C.readDrop(it) end
+-- 家具：放在 (11,10)，玩家 ann 在 (10,10)
+local function crate(x, y, z)
+    local sq = square(x or 11, y or 10, z)
+    local o = furniture(sq)
+    sq.objs[#sq.objs + 1] = o
+    local c = o:addBox()
+    return c, { x = sq:getX(), y = sq:getY(), o = o:getObjectIndex(), i = 0 }, o
+end
+
+-- ① 六種來源：登記 → 落地 → 下一個 tick 蓋丟棄者與操作者
+do
+    local function case(label, src, desc, more)
+        local it = src:put(thing(more and more.old))
+        intent(ann, desc, { it })
+        runTicks(1)
+        check(by(it) == (more and more.old), label .. "：還沒落地不蓋章")
+        land(it, square(10, 10))
+        local base = #sentCommands
+        runTicks(1)
+        local name, at = C.readTouch(it)
+        check(by(it) == "ann" and name == "ann" and at == STAMP_HOUR, label .. "：落地後記下丟棄者與操作者（實際 "
+            .. tostring(by(it)) .. " / " .. tostring(name) .. "）")
+        check(dirtied[#dirtied] == square(10, 10), label .. "：落地那一格排進複查")
+        local acks = {}
+        for i = base + 1, #sentCommands do
+            if sentCommands[i].command == "dropAck" then acks[#acks + 1] = sentCommands[i] end
+        end
+        local a = acks[1] and acks[1].args
+        check(#acks == 2 and a.x == 10 and a.y == 10 and a.z == 0 and a.ids[1] == it.id and a.name == "ann"
+            and a.at == STAMP_HOUR, label .. "：兩位玩家都收到補章通知（格子、物品、名字、時間）")
+    end
+    reset()
+    local pack = ann.inv:put(bagItem())
+    case("身上背包", pack.inside, { bag = pack.id })
+    case("別人的舊丟棄紀錄", pack.inside, { bag = pack.id }, { old = "carol" })
+    local pouch = pack.inside:put(bagItem())
+    case("背包裡的小包", pouch.inside, { bag = pouch.id })
+    local c, d, o = crate()
+    case("箱子", c, d)
+    case("箱子的第二個容器", o:addBox(), { x = 11, y = 10, o = d.o, i = 1 })
+    local body = furniture(square(10, 11), "IsoDeadBody")
+    square(10, 11).bodies[1] = body
+    case("屍體", body:addBox(), { x = 10, y = 11, c = 0 })
+    local ground = bagItem()
+    land(thing(), square(9, 10))
+    land(ground, square(9, 10))
+    case("地上的袋子", ground.inside, { x = 9, y = 10, w = 1, g = ground.id })
+    case("地上的袋子（兩端清單順序不同）", ground.inside, { x = 9, y = 10, w = 0, g = ground.id })
+    case("地上的袋子（位置超出範圍）", ground.inside, { x = 9, y = 10, w = 99, g = ground.id })
+    case("地上的袋子（位置是負數）", ground.inside, { x = 9, y = 10, w = -9, g = ground.id })
+    local car = { getVehicleTowedBy = function() return nil end }
+    local trunk = box()
+    local open = true
+    function car:getPartByIndex(i) return { getItemContainer = function() return i == 2 and trunk or nil end } end
+    function car:canAccessContainer(i, p)
+        assert(type(i) == "number", "canAccessContainer 的第一個參數是部件編號（BaseVehicle.java:8427）")
+        return open and i == 2 and p == ann
+    end
+    vehicles[7] = car
+    square(11, 11).vehicle = car
+    case("車廂", trunk, { v = 7, p = 2 })
+    local sack = trunk:put(bagItem())
+    case("車廂裡的袋子", sack.inside, { v = 7, p = 2, bag = sack.id })
+
+    -- 車廂的反面：門關著、不在身邊、部件編號亂填、沒有容器的部件
+    local it = trunk:put(thing())
+    local function refused(label, src, over, p)
+        intent(p or ann, src, { it }, over)
+        land(it, square(10, 10))
+        runTicks(1)
+        check(by(it) == nil, label .. "：不登記")
+        it.world = nil
+        trunk:put(it)
+    end
+    open = false
+    refused("車門關著", { v = 7, p = 2 })
+    open = true
+    refused("部件編號超出範圍", { v = 7, p = 99 })
+    refused("沒有容器的部件", { v = 7, p = 1 })
+    refused("沒有這台車", { v = 8, p = 2 })
+    square(11, 11).blocked = true
+    refused("車在牆後", { v = 7, p = 2 })
+    square(11, 11).blocked = false
+    square(11, 11).vehicle, square(13, 13).vehicle = nil, car
+    refused("車不在身邊", { v = 7, p = 2 })
+end
+
+-- ② 不該登記的：每一條都配同一個箱子的正常登記，證明是那道檢查擋下來的
+do
+    local function pair(label, setup, over, where)
+        for _, bad in ipairs({ false, true }) do
+            reset()
+            local c, d, o = crate()
+            local items = { c:put(thing()) }
+            local extra
+            if bad then
+                extra = setup(c, d, o, items)
+                if where then square(where[1], where[2], where[3]) end
+            end
+            intent(ann, extra or d, items, bad and over or nil)
+            local sq = bad and where and square(where[1], where[2], where[3]) or square(10, 10)
+            for _, it in ipairs(items) do if not it.world then land(it, sq) end end
+            runTicks(1)
+            local stamped = 0
+            for _, it in ipairs(items) do if by(it) then stamped = stamped + 1 end end
+            if bad then check(stamped == 0, label .. "：不記") else
+                if stamped ~= 1 then check(false, label .. "：對照組要記得到") end
+            end
+        end
+    end
+    pair("原本就在地上的東西", function(_, _, _, items) land(items[1], square(10, 10)) end)
+    pair("混一件地上的東西進來", function(_, _, _, items) items[2] = thing(); land(items[2], square(10, 10)) end)
+    pair("混一件不在箱子裡的", function(_, _, _, items) items[2] = thing() end)
+    pair("同一件報兩次", function(_, _, _, items) items[2] = items[1] end)
+    pair("一批超過 20 件", function(c, _, _, items) for i = 2, 21 do items[i] = c:put(thing()) end end)
+    pair("箱子在兩格外", function(c, d, _, items) local far, fd = crate(12, 10); far:put(items[1]); return fd end)
+    pair("箱子在樓上", function(c, d, _, items) local up, ud = crate(11, 10, 1); up:put(items[1]); return ud end)
+    pair("別人的安全屋", function() safehouseAllows = false end)
+    pair("箱子在牆後", function() square(11, 10).blocked = true end)
+    pair("上鎖的箱子", function(_, _, o) o.class, o.locked = "IsoThumpable", true end)
+    pair("物件編號超出範圍", function(_, d) return { x = 11, y = 10, o = 9, i = 0 } end)
+    pair("物件編號不是整數", function(_, d) return { x = 11, y = 10, o = 0 / 0, i = 0 } end)
+    pair("容器編號超出範圍", function() return { x = 11, y = 10, o = 0, i = 5 } end)
+    pair("屍體編號超出範圍", function() return { x = 11, y = 10, c = 0 } end)
+    pair("沒說是哪種來源", function() return { x = 11, y = 10 } end)
+    pair("來源不是表", function() return "crate" end)
+    pair("坐在車上", function() ann.riding = {} end)
+    pair("已經死亡", function() ann.dead = true end)
+    pair("宣稱丟在兩格外", function() end, { x = 12 }, { 12, 10 })
+    pair("落在樓上", function() end, nil, { 10, 10, 1 })
+    pair("物件編號是負數", function() return { x = 11, y = 10, o = -1, i = 0 } end)
+    pair("序號不是正常數字", function() end, { seq = 0 / 0 })
+    pair("沒有序號", function() end, { seq = "x" })
+    pair("關閉記錄", function() sv.TouchTraceEnabled = false end)
+
+    reset()
+    local it = ann.inv:put(thing())
+    intent(ann, {}, { it })
+    land(it, square(10, 10))
+    runTicks(1)
+    check(by(it) == nil, "主背包頂層不收：那條路由原本的交易事件記")
+    reset()
+    local theirs = bob.inv:put(bagItem())
+    it = theirs.inside:put(thing())
+    intent(ann, { bag = theirs.id }, { it })
+    land(it, square(10, 10))
+    runTicks(1)
+    check(by(it) == nil, "別人身上的背包：不登記")
+    command(ann, "dropIntent", nil)
+    command(ann, "dropIntent", { seq = seqs + 1000 })
+    command(ann, "dropCancel", nil)
+    runTicks(1)
+    check(true, "空的或缺欄位的請求不出錯")
+end
+
+-- ③ 登記之後情況變了：不蓋
+do
+    local function changed(label, change, sq, old)
+        reset()
+        local c, d, o = crate()
+        local it = c:put(thing(old))
+        local seq = intent(ann, d, { it })
+        runTicks(1)
+        local where = change(it, c, o, seq) or sq or square(10, 10)
+        if not it.world then land(it, where) end
+        runTicks(1)
+        check(by(it) == old, label .. "：不蓋、原本的紀錄不動")
+    end
+    changed("取消拖曳", function(_, _, _, seq) command(ann, "dropCancel", { seq = seq }) end)
+    changed("取消拖曳（有別人的舊紀錄）", function(_, _, _, seq) command(ann, "dropCancel", { seq = seq }) end, nil, "carol")
+    changed("超過 20 秒才落地", function() nowMs = nowMs + 20000 end)
+    changed("登記的人死了", function() ann.dead = true end)
+    changed("登記的人離線", function() online[1] = nil end)
+    changed("重連成同一個編號", function() online[1] = person("ann", 1, 10, 10) end)
+    changed("途中關閉記錄", function() sv.TouchTraceEnabled = false end)
+    changed("箱子被拆、東西倒出來", function(it, _, o) land(it, square(10, 10)); table.remove(square(11, 10).objs, 1) end)
+    changed("別人先拿走再丟", function(it) bob.inv:put(it); runTicks(1) end)
+    changed("落在別格（別人站的地方）", function() return square(11, 11) end)
+    changed("登記的人已經走遠", function() ann.x = 13 end)
+    changed("別人也站在那一格", function() bob.x = 10 end)
+    changed("別人踩過那一格又走開", function() bob.x = 10; runTicks(1); bob.x = 14 end)
+    changed("地上物件已被撿走", function(it) land(it, square(10, 10)); square(10, 10).floor = {} end)
+
+    reset()
+    local c, d = crate()
+    bob.x = 10
+    local it = c:put(thing("carol"))
+    intent(ann, d, { it })
+    bob.x = 14
+    land(it, square(10, 10))
+    runTicks(1)
+    check(by(it) == "carol", "登記當下別人就站在同一格：不蓋")
+
+    -- 行進中的拖車會自己震落重物（BaseVehicle.java:3302）
+    reset()
+    local trunk, towed = box(), nil
+    vehicles[7] = {
+        getPartByIndex = function() return { getItemContainer = function() return trunk end } end,
+        canAccessContainer = function() return true end,
+        getVehicleTowedBy = function() return towed end,
+    }
+    square(11, 11).vehicle = vehicles[7]
+    local function trailer(label, before, after, want)
+        nowMs = nowMs + 1000
+        towed = before
+        local cargo = trunk:put(thing())
+        intent(ann, { v = 7, p = 0 }, { cargo })
+        towed = after
+        land(cargo, square(10, 10))
+        runTicks(1)
+        check(by(cargo) == want, label)
+    end
+    local driven = { getDriver = function() return bob end }
+    local parked = { getDriver = function() return nil end }
+    trailer("接著車但沒人開的拖車：照記", parked, parked, "ann")
+    trailer("有人開車拖著：不登記", driven, parked, nil)
+    trailer("登記後才有人開走：不蓋", parked, driven, nil)
+
+    reset()
+    local pack = ann.inv:put(bagItem())
+    it = pack.inside:put(thing())
+    intent(ann, { bag = pack.id }, { it })
+    bob.x = 10
+    land(it, square(10, 10))
+    runTicks(1)
+    check(by(it) == "ann", "自己背包的東西：別人站同一格也分得清，照記")
+    reset()
+    pack = ann.inv:put(bagItem())
+    it = pack.inside:put(thing())
+    intent(ann, { bag = pack.id }, { it })
+    bob.inv:put(pack)
+    land(it, square(10, 10))
+    runTicks(1)
+    check(by(it) == nil, "背包換人拿：不蓋")
+    reset()
+    local ground = bagItem()
+    land(ground, square(9, 10))
+    it = ground.inside:put(thing())
+    intent(ann, { x = 9, y = 10, w = 0, g = ground.id }, { it })
+    bob.inv:put(ground)
+    land(it, square(10, 10))
+    runTicks(1)
+    check(by(it) == nil, "地上的袋子被別人撿走：不蓋")
+end
+
+-- ④ 兩人登記同一件：都不蓋、留舊紀錄；一人取消也不補認。同批其他件照記
+do
+    reset()
+    bob.x = 11
+    local c, d = crate()
+    local both, mine = c:put(thing("carol")), c:put(thing())
+    intent(ann, d, { both, mine })
+    local seq = intent(bob, d, { both })
+    command(bob, "dropCancel", { seq = seq })
+    land(both, square(10, 10))
+    land(mine, square(10, 10))
+    runTicks(1)
+    check(by(both) == "carol", "兩人搶同一件：分不清，留舊紀錄")
+    check(by(mine) == "ann", "同一批沒人搶的那件照記")
+end
+
+-- ⑤ 封包順序：指令不保證依序到（ClientCommand 是不排序的可靠封包）
+do
+    reset()
+    local c, d = crate()
+    local a, b = c:put(thing()), c:put(thing())
+    seqs = seqs + 1
+    command(ann, "dropCancel", { seq = seqs + 1 })
+    intent(ann, d, { a })
+    land(a, square(10, 10))
+    runTicks(1)
+    check(by(a) == nil, "取消比登記先到：那一批不復活")
+    local seq = intent(ann, d, { b })
+    command(ann, "dropCancel", { seq = seq - 1 })
+    land(b, square(10, 10))
+    runTicks(1)
+    check(by(b) == "ann", "上一批的取消晚到：不影響這一批")
+
+    -- 上一批落地、下一批的登記比 tick 先到
+    reset()
+    c, d = crate()
+    a, b = c:put(thing()), c:put(thing())
+    intent(ann, d, { a })
+    land(a, square(10, 10))
+    intent(ann, d, { b })
+    check(by(a) == "ann", "下一批先到：先把上一批記完再換")
+    land(b, square(10, 10))
+    runTicks(1)
+    check(by(b) == "ann", "接著的那一批照記")
+    seqs = seqs - 5
+    local late = c:put(thing())
+    intent(ann, d, { late })
+    seqs = seqs + 5
+    land(late, square(10, 10))
+    runTicks(1)
+    check(by(late) == nil, "舊序號的登記：不收")
+
+    -- 換了一批（就算新的那批沒登記成功），舊的那批就不算數了
+    reset()
+    c, d = crate()
+    a, b = c:put(thing()), thing()
+    intent(ann, d, { a })
+    intent(ann, d, { b })
+    land(a, square(10, 10))
+    runTicks(1)
+    check(by(a) == nil, "換批之後舊的那批不再認")
+
+    -- 一批裡只有一部分先落地
+    reset()
+    c, d = crate()
+    a, b = c:put(thing()), c:put(thing())
+    seq = intent(ann, d, { a, b })
+    land(a, square(10, 10))
+    runTicks(1)
+    check(by(a) == "ann" and by(b) == nil, "一批只落地一件：只記那一件")
+    command(ann, "dropCancel", { seq = seq })
+    land(b, square(10, 10))
+    runTicks(1)
+    check(by(b) == nil, "剩下的取消後不記")
+    a = c:put(thing())
+    seq = intent(ann, d, { a })
+    land(a, square(10, 10))
+    command(ann, "dropCancel", { seq = seq })
+    check(by(a) == "ann", "已經落地才收到取消：照記")
+end
+
+-- ⑥ 頻率與成本
+do
+    reset()
+    local c, d = crate()
+    local got = 0
+    for i = 1, 14 do
+        local it = c:put(thing())
+        seqs = seqs + 1
+        command(ann, "dropIntent", { seq = seqs, ids = { it.id }, src = d, x = 10, y = 10 })
+        land(it, square(10, 10))
+        runTicks(1)
+        if by(it) then got = got + 1 end
+    end
+    check(got == 10, "同一瞬間連送 14 批：收 10 批（實際 " .. got .. "）")
+    nowMs = nowMs + 300
+    got = 0
+    for i = 1, 5 do
+        local it = c:put(thing())
+        seqs = seqs + 1
+        command(ann, "dropIntent", { seq = seqs, ids = { it.id }, src = d, x = 10, y = 10 })
+        land(it, square(10, 10))
+        runTicks(1)
+        if by(it) then got = got + 1 end
+    end
+    check(got == 3, "過 0.3 秒補回 3 批（實際 " .. got .. "）")
+    nowMs = nowMs + 600000
+    got = 0
+    for i = 1, 14 do
+        local it = c:put(thing())
+        seqs = seqs + 1
+        command(ann, "dropIntent", { seq = seqs, ids = { it.id }, src = d, x = 10, y = 10 })
+        land(it, square(10, 10))
+        runTicks(1)
+        if by(it) then got = got + 1 end
+    end
+    check(got == 10, "閒置 10 分鐘也只存 10 批（實際 " .. got .. "）")
+
+    -- 離線的玩家不留在記憶體裡
+    reset()
+    c, d = crate()
+    intent(ann, d, { c:put(thing()) })
+    local weak = setmetatable({ ann }, { __mode = "v" })
+    ann, online, onlineRoster = nil, { [2] = bob }, { bob }
+    runTicks(3)
+    collectgarbage(); collectgarbage()
+    check(weak[1] == nil, "離線後放掉那位玩家的登記")
+
+    reset()
+    c, d = crate()
+    for _ = 1, 3000 do land(thing(), square(10, 10)) end
+    local it = c:put(thing())
+    intent(ann, d, { it })
+    floorWalks = 0
+    land(it, square(10, 10))
+    runTicks(3)
+    check(by(it) == "ann" and floorWalks == 0, "腳邊 3000 件：只看登記的那件，不翻地板（實際翻 " .. floorWalks .. " 件）")
+    local untouched = 0
+    for _, wo in ipairs(square(10, 10).floor) do if by(wo:getItem()) then untouched = untouched + 1 end end
+    check(untouched == 1, "腳邊原本的 3000 件沒有任何一件被標")
+    local deep = bagItem()
+    square(9, 10)
+    land(deep, square(9, 10))
+    for _ = 1, 3000 do land(thing(), square(9, 10)) end
+    it = deep.inside:put(thing())
+    floorWalks = 0
+    intent(ann, { x = 9, y = 10, w = 3000, g = deep.id }, { it })
+    check(floorWalks <= 500, "找地上的袋子有件數上限（實際翻 " .. floorWalks .. " 件）")
+    c.getItems = function() return { size = function() return 200001 end } end
+    c.getItemWithID = function() error("塞爆的箱子不該逐件找") end
+    intent(ann, d, { it })
+    runTicks(1)
+    check(true, "塞爆的箱子：不找、不登記、不出錯")
+
+    -- 一件出錯不會每個 tick 重來，也不影響別人那一批
+    reset()
+    c, d = crate()
+    bob.x = 11
+    local bad, good = c:put(thing()), c:put(thing())
+    intent(ann, d, { bad })
+    intent(bob, d, { good })
+    local asked = 0
+    bad.getWorldItem = function() asked = asked + 1; error("壞掉的物品") end
+    land(good, square(11, 10))
+    runTicks(3)
+    check(asked == 1 and by(good) == "bob", "一件出錯：只試一次，別人的照記（實際試 " .. asked .. " 次）")
+end
+
+-- ⑦ 客戶端：先送登記再開始搬；取消與被拒送取消；帶對玩家
+do
+    reset()
+    local log, reject = {}, false
+    local txId = 0
+    ISInventoryTransferAction = { perform = function() end }
+    ISGrabItemAction = { perform = function() end }
+    createItemTransaction = function(p, items, src, dest)
+        log[#log + 1] = { what = "create", p = p }
+        txId = txId + 1
+        return reject and 0 or txId
+    end
+    removeItemTransaction = function(id, cancelled) log[#log + 1] = { what = "remove", id = id, cancelled = cancelled } end
+    isClient = function() return true end
+    sendClientCommand = function(p, _, name, args) log[#log + 1] = { what = name, p = p, args = args } end
+    C._touchReportersInstalled = nil
+    for _, fn in ipairs(CREATE_PLAYER_HANDLERS) do fn() end
+    local floor = box(); floor.kind = "floor"
+    local function drag(p, src, items, dest)
+        log = {}
+        return createItemTransaction(p, items, src, dest or floor)
+    end
+    local pack = ann.inv:put(bagItem())
+    local c, d, o = crate()
+    local second = o:addBox()
+    local body = furniture(square(10, 11), "IsoDeadBody")
+    square(10, 11).bodies[1] = body
+    local corpse = body:addBox()
+    local ground = bagItem()
+    land(ground, square(9, 10))
+    local car = { getId = function() return 7 end }
+    local trunk = box()
+    trunk.parent = car
+    trunk.part = { getVehicle = function() return car end, getIndex = function() return 2 end }
+    local sack = trunk:put(bagItem())
+    local function sent(label, src, want)
+        local it = thing()
+        local id = drag(ann, src, { it })
+        local a = log[1] and log[1].args
+        local same = a ~= nil and log[1].what == "dropIntent"
+        if same then
+            for k, v in pairs(want) do same = same and a.src[k] == v end
+            for k in pairs(a.src) do same = same and want[k] ~= nil end
+        end
+        check(same and log[2].what == "create" and #log == 2 and id == txId and a.ids[1] == it.id and #a.ids == 1
+            and a.x == 10 and a.y == 10, label .. "：先送登記再開始搬，來源與腳下格子正確，編號原樣回傳")
+        return a
+    end
+    local first = sent("身上背包", pack.inside, { bag = pack.id })
+    local next52 = sent("箱子", c, { x = 11, y = 10, o = 0, i = 0 })
+    check(first and next52 and next52.seq > first.seq, "序號一批比一批大")
+    sent("箱子的第二個容器", second, { x = 11, y = 10, o = 0, i = 1 })
+    sent("屍體", corpse, { x = 10, y = 11, c = 0 })
+    sent("地上的袋子", ground.inside, { x = 9, y = 10, w = 0, g = ground.id })
+    sent("車廂", trunk, { v = 7, p = 2 })
+    sent("車廂裡的袋子", sack.inside, { v = 7, p = 2, bag = sack.id })
+    -- pcall 接得住，但遊戲仍會把錯誤寫進 console：正常操作不該靠它
+    local realPcall, broke = pcall, false
+    pcall = function(...)
+        local out = { realPcall(...) }
+        if not out[1] then broke = true end
+        return unpack and unpack(out) or table.unpack(out)
+    end
+    local function silent(label, p, src, items, dest, mayBreak)
+        broke = false
+        drag(p, src, items, dest)
+        check(#log == 1 and log[1].what == "create" and (mayBreak or not broke), label .. "：不送登記")
+    end
+    silent("主背包", ann, ann.inv, { thing() })
+    silent("從地上搬", ann, floor, { thing() })
+    silent("放進別的容器", ann, c, { thing() }, trunk)
+    silent("撿地上的東西（沒有清單）", ann, c, nil)
+    c.getOutermostContainer = function() error("別的 MOD 的假容器") end
+    silent("來源容器出錯", ann, c, { thing() }, nil, true)
+    pcall = realPcall
+    c.getOutermostContainer = nil
+    c = crate(9, 9)
+
+    -- 分割畫面：取消要用原本那位玩家送
+    local idA = drag(ann, c, { thing() })
+    local seqA = log[1].args.seq
+    bob.x, bob.y = 10, 9
+    local idB = drag(bob, c, { thing() })
+    log = {}
+    removeItemTransaction(idA, true)
+    check(#log == 2 and log[1].what == "dropCancel" and log[1].p == ann and log[1].args.seq == seqA
+        and log[2].what == "remove" and log[2].id == idA and log[2].cancelled == true, "取消拖曳：用原本那位玩家送取消，照樣取消交易")
+    log = {}
+    removeItemTransaction(idA, true)
+    check(#log == 1, "同一筆不重複送取消")
+    log = {}
+    removeItemTransaction(idB, false)
+    removeItemTransaction(idB, true)
+    check(#log == 2 and log[1].what == "remove" and log[2].what == "remove", "搬完的不送取消")
+    reject = true
+    local id = drag(ann, c, { thing() })
+    check(id == 0 and #log == 3 and log[3].what == "dropCancel" and log[3].args.seq == log[1].args.seq,
+        "一開始就被拒：馬上送取消")
+
+    -- 伺服器通知落地：在那一格從後面往前找，寫回丟棄者與操作者
+    local here = square(10, 10)
+    local old = land(thing("carol"), here):getItem()
+    for _ = 1, 600 do land(thing(), here) end
+    local mine = land(thing("carol"), here):getItem()
+    local function ack(args)
+        for _, fn in ipairs(SERVER_COMMAND_HANDLERS) do fn("MinidoracatCleaner", "dropAck", args) end
+    end
+    floorWalks = 0
+    ack({ ids = { mine.id }, x = 10, y = 10, z = 0, name = "bob", at = STAMP_HOUR })
+    local name, at = C.readTouch(mine)
+    check(by(mine) == "bob" and name == "bob" and at == STAMP_HOUR and floorWalks == 1,
+        "補章通知：剛落地的在最後面，翻 1 件就找到（實際 " .. floorWalks .. "）")
+    floorWalks = 0
+    ack({ ids = { old.id }, x = 10, y = 10, z = 0, name = "bob", at = STAMP_HOUR })
+    check(floorWalks <= 500, "補章通知：找不到時最多翻 500 件（實際 " .. floorWalks .. "）")
+    ack({ ids = { mine.id }, x = 10, y = 10, z = 0, at = STAMP_HOUR })
+    ack({ ids = { mine.id }, x = 90, y = 90, z = 0, name = "x", at = STAMP_HOUR })
+    ack({})
+    check(by(mine) == "bob", "缺名字、格子沒載入、空的通知：不改也不出錯")
+end
+
+getCell, getVehicleById, getPlayerByOnlineID, instanceof = saved.cell, saved.vehicle, saved.online, saved.inst
+C.markDirty, sv.ItemCleanupEnabled, sv.TouchTraceEnabled = saved.dirty, saved.cleanup, saved.trace
+onlineRoster, safehouseAllows, isClient, sendClientCommand = saved.roster, saved.safe, saved.client, saved.send
+end)()
+
+print()
+print("情境五十三：清理警告與完成通知的車輛零件帶車型（卡 #579）")
+;(function()
+local saved = { getItemName, getSoundManager, getText, ISChat, getScriptManager }
+local shown = {}
+ISChat = nil
+getSoundManager = function() return { playUISound = function() end } end
+getText = function(key, ...) return table.concat({ key, ... }, " ") end
+getScriptManager = function() return { FindItem = function() return { getDisplayName = function() return "Gas Tank - Big" end } end } end
+getItemName = function(fullType) return fullType == "Base.BigGasTank2" and "Gas Tank - Big (Heavy-Duty)" or fullType end
+local player = { setHaloNote = function(_, text) shown[#shown + 1] = text end }
+MinidoracatCleaner.showWarning(player, { kind = "items", detail = "Base.BigGasTank2", count = 120, limit = 100 })
+MinidoracatCleaner.showCleaned(player, { kind = "items", detail = "Base.BigGasTank2", count = 20 })
+MinidoracatCleaner.showCleaned(player, { kind = "items", detail = "Gone.Item", count = 20 })
+check(#shown == 3 and shown[1]:find("(Heavy-Duty)", 1, true) and shown[1]:find("120", 1, true) ~= nil,
+    "清理警告寫出車型與件數：" .. tostring(shown[1]))
+check(shown[2]:find("(Heavy-Duty)", 1, true) ~= nil, "完成通知寫出車型：" .. tostring(shown[2]))
+check(shown[3]:find("Gone.Item", 1, true) ~= nil, "本機沒有的物品退回物品 ID：" .. tostring(shown[3]))
+getItemName, getSoundManager, getText, ISChat, getScriptManager = saved[1], saved[2], saved[3], saved[4], saved[5]
 end)()
 
 if failures > 0 then

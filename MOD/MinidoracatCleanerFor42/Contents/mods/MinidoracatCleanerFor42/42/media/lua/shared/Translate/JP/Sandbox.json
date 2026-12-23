@@ -1,6 +1,6 @@
 {
   "Sandbox_MinidoracatCleanerFor42_AllowManualDelete": "手動削除を許可",
-  "Sandbox_MinidoracatCleanerFor42_AllowManualDelete_tooltip": "マルチプレイで、一般プレイヤーが自分の所持品または近くのワールドコンテナから選択したアイテムを削除できるようにします。",
+  "Sandbox_MinidoracatCleanerFor42_AllowManualDelete_tooltip": "マルチプレイで、プレイヤーが自分の所持品、近くのコンテナ、地面にあるアイテムを選んで削除できるようにします。オフにすると誰も手動で削除できません。管理者も同じで、地面のアイテムも削除できません。シングルプレイには影響しません。",
   "Sandbox_MinidoracatCleanerFor42_ItemCleanupEnabled": "アイテム整理を有効化",
   "Sandbox_MinidoracatCleanerFor42_ItemCleanupEnabled_tooltip": "このカテゴリ全体のマスタースイッチです。オフにすると地面のアイテムを一切スキャンせず整理も行わず、以下のすべての上限とリストは無効になります（ひとつずつ 0 にする必要はありません）。副作用：旧バージョンの整理で中身だけ消えて棚が満杯に見えるコンテナを修復する自動処理も同じ定期スキャン上で動くため、本項目をオフにすると停止します。",
   "Sandbox_MinidoracatCleanerFor42_AnimalCleanupEnabled": "動物整理を有効化",
@@ -16,7 +16,7 @@
   "Sandbox_MinidoracatCleanerFor42_ProtectList": "保護アイテム一覧",
   "Sandbox_MinidoracatCleanerFor42_ProtectList_tooltip": "自動整理されないアイテム。アイテム ID（例 Base.Nails）または英語名で指定します。名前の一部でも一致しますが、1、2 文字の項目は単語全体が一致する必要があります（例 TV）。翻訳名はシングルプレイでのみ有効です：マルチプレイのサーバーは再起動のたびにこの欄の英語以外の文字（日本語、アクセント付き文字など）を壊し、管理者の参加時に警告します。カンマまたはセミコロン区切り。",
   "Sandbox_MinidoracatCleanerFor42_TouchTraceEnabled": "アイテムを捨てた人・操作した人を記録",
-  "Sandbox_MinidoracatCleanerFor42_TouchTraceEnabled_tooltip": "各アイテムを最後に捨てたプレイヤーと、最後にコンテナ間で動かしたプレイヤー（時刻付き、各プレイヤーのローカル時刻で表示）を記録し、ツールチップに表示します。自分の所持品・バッグ内での移動は記録されません。整理ログには投棄者も記録されます。オフで完全に記録しません。",
+  "Sandbox_MinidoracatCleanerFor42_TouchTraceEnabled_tooltip": "各アイテムを最後に捨てたプレイヤーと、最後にコンテナ間で動かしたプレイヤー（時刻付き、各プレイヤーのローカル時刻で表示）を記録し、ツールチップに表示します。自分の所持品・バッグ内での移動は記録されません。整理ログには投棄者も記録されます。オフで完全に記録しません。その場合、「高許容アイテムリスト」に載せていない世界生成の木材や石、地面に残っている古いアイテムは通常の上限（初期設定では低め）で数えられ、早めに清掃されます。",
   "Sandbox_MinidoracatCleanerFor42_DebugMenuEnabled": "動物スポーンのデバッグメニューを表示",
   "Sandbox_MinidoracatCleanerFor42_DebugMenuEnabled_tooltip": "ワールドの右クリックメニューに「動物を一括生成」を追加します。整理上限を試すためのチート／テスト用ツールなので既定はオフです。-debug で起動した場合は常に利用できます。「リスト作成ツール」は設定補助のため、本オプションの影響を受けません。",
   "Sandbox_MinidoracatCleanerFor42_MaxAnimalsPerGroup": "削除上限：非飼育（プレイヤー周辺）",

@@ -2,7 +2,7 @@
   "IGUI_MinidoracatCleaner_Delete": "刪除 %1",
   "IGUI_MinidoracatCleaner_DeleteMulti": "刪除選取的 %1 件物品",
   "IGUI_MinidoracatCleaner_Name": "Minidoracat 清理器",
-  "IGUI_MinidoracatCleaner_WhatsNew": "刪除一般物品不再跳確認視窗。確認視窗開在滑鼠旁，畫面不再變暗，開著時照樣能用滑鼠攻擊。",
+  "IGUI_MinidoracatCleaner_WhatsNew": "多人遊戲：從背包、箱子、車廂倒在地上的東西也算玩家丟的。同一種堆太多會比以前早清，一樣先警告。",
   "IGUI_MinidoracatCleaner_ConfirmTitle": "刪除選取的物品（%1 件）？",
   "IGUI_MinidoracatCleaner_ConfirmRow": "%1 x %2",
   "IGUI_MinidoracatCleaner_ConfirmRowContains": "%1 x %2（內有 %3 件，一起刪除）",

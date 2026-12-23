@@ -2,7 +2,7 @@
   "IGUI_MinidoracatCleaner_Delete": "Удалить %1",
   "IGUI_MinidoracatCleaner_DeleteMulti": "Удалить выбранные предметы (%1)",
   "IGUI_MinidoracatCleaner_Name": "Minidoracat Cleaner",
-  "IGUI_MinidoracatCleaner_WhatsNew": "Обычные предметы удаляются сразу. Окно подтверждения открывается у курсора и не затемняет экран.",
+  "IGUI_MinidoracatCleaner_WhatsNew": "Сетевая игра: высыпанное из сумок, ящиков и багажников считается выброшенным. Большие кучи уберут раньше, после предупреждения.",
   "IGUI_MinidoracatCleaner_ConfirmTitle": "Удалить выбранные предметы (%1)?",
   "IGUI_MinidoracatCleaner_ConfirmRow": "%1 x %2",
   "IGUI_MinidoracatCleaner_ConfirmRowContains": "%1 x %2 (предметов внутри: %3; они тоже будут удалены)",

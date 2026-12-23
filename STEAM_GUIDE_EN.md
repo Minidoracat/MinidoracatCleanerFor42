@@ -39,7 +39,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [/list]
 [h3]Multiplayer and logging[/h3]
 [list]
-[*] [b]Multiplayer[/b]: server-validated, no admin rights needed; "Allow manual deletion" can turn it off.
+[*] [b]Multiplayer[/b]: server-validated, no admin rights needed; "Allow manual deletion" can turn it off for everyone, admins and items on the ground included.
 [*] [b]Singleplayer[/b]: always on.
 [*] [b]Log[/b]: every manual deletion goes to the cleanup log.
 [/list]
@@ -61,7 +61,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [/list]
 [h3]Junk vs. scenery[/h3]
 [list]
-[*] [b]Player drops[/b]: items players dropped this playthrough use the normal limits.
+[*] [b]Player drops[/b]: items players dropped this playthrough use the normal limits, whether dragged to the ground from the main inventory, a worn bag, a crate, a corpse or a vehicle trunk.
+[*] [b]Dumped from bags, crates or trunks (multiplayer)[/b]: these used to count as natural items and now count as player drops, so they are cleaned sooner. By default a chunk is over its limit above 100 of one item type instead of 300. The warning still comes first, and cleanup only happens if it is still over at the next scan.
 [*] [b]Natural and old items[/b]: natural branches, logs and grass, and anything lying there before the mod was installed, have no dropper record and use separate high-tolerance limits.
 [*] [b]Counted separately[/b]: 100 natural logs + 150 dumped = only excess among the 150 is cleaned.
 [*] [b]With "Track who dropped and handled items" off[/b]: the mod can't tell who dropped what, so only items on the "High Tolerance Item List" use the higher limits. Other natural and old items follow the normal limits and are cleaned sooner.
@@ -112,6 +113,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [*] [b]What it shows[/b]: the last dropper and the last player who moved it between containers.
 [*] [b]Time[/b]: your local time, to the hour (marked ~).
 [*] [b]Not recorded[/b]: moves within your own bags.
+[*] [b]Unclear drops are not recorded (multiplayer)[/b]: for example when two players move the same item, or stand on the same tile while dropping from a crate. An existing record stays; items without one count as natural.
 [/list]
 [h3]Placement record (multiplayer)[/h3]
 [list]
@@ -176,7 +178,7 @@ The default limits are meant to leave normal play alone; cleanup starts only whe
 [h3]General[/h3]
 [table]
 [tr][th]Option[/th][th]Default[/th][th]Notes[/th][/tr]
-[tr][td]Allow manual deletion[/td][td]On[/td][td]Regular players can delete in multiplayer[/td][/tr]
+[tr][td]Allow manual deletion[/td][td]On[/td][td]Whether anyone can delete in multiplayer; off also blocks admins and items on the ground[/td][/tr]
 [tr][td]Track who dropped and handled items[/td][td]On[/td][td]Off = no tracking, and natural and old items follow the normal limits; see "Ground pile auto-cleanup"[/td][/tr]
 [tr][td]Show animal spawn debug menu[/td][td]Off[/td][td]Adds "Batch Spawn Animals", a cheat tool for testing limits[/td][/tr]
 [/table]

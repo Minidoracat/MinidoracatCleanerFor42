@@ -1,6 +1,6 @@
 {
   "Sandbox_MinidoracatCleanerFor42_AllowManualDelete": "수동 삭제 허용",
-  "Sandbox_MinidoracatCleanerFor42_AllowManualDelete_tooltip": "멀티플레이에서 일반 플레이어가 자기 소지품이나 근처 월드 보관함에서 선택한 아이템을 삭제할 수 있게 합니다.",
+  "Sandbox_MinidoracatCleanerFor42_AllowManualDelete_tooltip": "멀티플레이에서 플레이어가 자기 소지품, 근처 보관함, 바닥에서 선택한 아이템을 삭제할 수 있게 합니다. 끄면 아무도 직접 삭제할 수 없습니다. 관리자도 마찬가지이며 바닥 아이템도 삭제할 수 없습니다. 싱글 플레이에는 영향이 없습니다.",
   "Sandbox_MinidoracatCleanerFor42_ItemCleanupEnabled": "아이템 정리 사용",
   "Sandbox_MinidoracatCleanerFor42_ItemCleanupEnabled_tooltip": "이 분류 전체의 마스터 스위치입니다. 끄면 바닥 아이템을 전혀 검사하거나 정리하지 않고 아래의 모든 한도와 목록이 무시되므로, 하나씩 0으로 만들 필요가 없습니다. 부작용: 이전 버전이 내용물만 비우고 겉모습(오버레이)은 지우지 않은 보관함(아직 가득 차 보이는 선반)을 자동으로 고치는 기능도 이 주기 검사에서 돌아가므로, 끄면 이 수리도 멈춥니다.",
   "Sandbox_MinidoracatCleanerFor42_AnimalCleanupEnabled": "동물 정리 사용",
@@ -16,7 +16,7 @@
   "Sandbox_MinidoracatCleanerFor42_ProtectList": "보호 아이템 목록",
   "Sandbox_MinidoracatCleanerFor42_ProtectList_tooltip": "자동 정리하지 않는 아이템입니다. 아이템 ID(예: Base.Nails)나 영어 이름을 입력합니다. 이름의 일부만 써도 되지만 1~2글자 항목은 단어 전체가 같아야 합니다(예: TV). 번역된 이름은 싱글 플레이에서만 작동합니다: 멀티플레이 서버는 재시작할 때마다 이 칸의 영어가 아닌 글자(한글, 악센트 문자 등)를 망가뜨리며, 관리자가 접속하면 경고합니다. 쉼표나 세미콜론으로 구분합니다.",
   "Sandbox_MinidoracatCleanerFor42_TouchTraceEnabled": "아이템을 버린/옮긴 사람 기록",
-  "Sandbox_MinidoracatCleanerFor42_TouchTraceEnabled_tooltip": "각 아이템을 마지막으로 버린 플레이어와, 보관함 사이에서 마지막으로 옮긴 플레이어를 기록합니다(시간 포함, 보는 사람의 현지 시간대로 표시). 자기 소지품과 가방 안에서 옮기는 것은 기록하지 않습니다. 둘 다 아이템 툴팁에 표시되며, 정리 로그에도 버린 사람이 나옵니다. 끄면 추적을 전혀 하지 않습니다.",
+  "Sandbox_MinidoracatCleanerFor42_TouchTraceEnabled_tooltip": "각 아이템을 마지막으로 버린 플레이어와, 보관함 사이에서 마지막으로 옮긴 플레이어를 기록합니다(시간 포함, 보는 사람의 현지 시간대로 표시). 자기 소지품과 가방 안에서 옮기는 것은 기록하지 않습니다. 둘 다 아이템 툴팁에 표시되며, 정리 로그에도 버린 사람이 나옵니다. 끄면 추적을 전혀 하지 않으며, '고허용 아이템 목록'에 없는 월드 생성 통나무와 돌, 바닥에 있던 오래된 아이템도 일반 한도(기본값이 더 낮음)를 쓰게 되어 더 일찍 정리됩니다.",
   "Sandbox_MinidoracatCleanerFor42_DebugMenuEnabled": "동물 생성 디버그 메뉴 표시",
   "Sandbox_MinidoracatCleanerFor42_DebugMenuEnabled_tooltip": "월드 우클릭 메뉴에 '동물 일괄 생성' 항목을 추가합니다. 정리 한도를 시험해 보기 위한 치트/테스트 도구이므로 기본값은 꺼짐입니다. -debug로 게임을 실행하면 이 메뉴는 항상 쓸 수 있습니다. 클리너 목록 관리는 설정 보조 도구라서 이 옵션의 영향을 받지 않습니다.",
   "Sandbox_MinidoracatCleanerFor42_MaxAnimalsPerGroup": "제거 한도: 비사육(플레이어 근처)",
