@@ -25,7 +25,8 @@ local BATCH_LIMIT = 20
 -- 每人每 100 毫秒補一批、最多存 10 批：原版一批至少隔一個伺服器 tick，誠實玩家碰不到
 local BURST = 10
 local REFILL_MS = 100
--- getItemWithID 每件都從頭找：件數 × 容器大小要有上限，否則塞爆的箱子能拖住主執行緒
+-- getItemWithID 每件都從頭找：件數 × 容器大小要有上限，否則塞爆的箱子能拖住主執行緒。
+-- 遞迴版（getItemWithIDRecursiv）沒有總件數上限，不能用
 local SOURCE_LIMIT = 10000
 local BAG_SCAN_LIMIT = 500
 local ACK_RADIUS = 60
@@ -33,10 +34,10 @@ local ACK_RADIUS = 60
 -- 玩家編號 → { player, seq, tokens, at, claim }
 local states = {}
 
--- 指令參數沒驗證過：NaN 與小數回 nil
+-- 指令參數沒驗證過：NaN、無限大與小數回 nil
 local function int(value)
     value = tonumber(value)
-    if value and value == math.floor(value) then return value end
+    if value and math.abs(value) < 1e15 and value == math.floor(value) then return value end
     return nil
 end
 
@@ -47,18 +48,24 @@ local function pick(list, index)
     return nil
 end
 
--- 行進中的拖車會自己把重物震落在車下（BaseVehicle.java:3302-3350），那不是玩家丟的
-local function beingTowed(vehicle)
+-- 開動的車會自己把東西震落在車下（車廂門壞掉 Vehicles.lua:784-812、拖車 BaseVehicle.java:3302-3350），
+-- 那不是玩家丟的：有人坐在駕駛座、車還在滑行、車已經不在世界上，都不收
+local function mayShed(vehicle)
     local tow = vehicle:getVehicleTowedBy()
-    return tow ~= nil and tow:getDriver() ~= nil
+    return vehicle:isRemovedFromWorld() or vehicle:getDriver() ~= nil or (tow ~= nil and tow:getDriver() ~= nil)
+        or math.abs(vehicle:getCurrentSpeedKmHour()) > 1
+end
+
+-- 他現在走得到、也有權翻那一格嗎。canReachTo 是原版戰利品視窗的判斷，樓梯有方向性，要從他那格問起
+local function reachable(square, playerObj, here)
+    return Cleaner.squareAccessible(square, playerObj, here) and here:canReachTo(square)
 end
 
 local function besideVehicle(vehicle, playerObj, here)
     for dx = -1, 1 do
         for dy = -1, 1 do
             local square = getCell():getGridSquare(here:getX() + dx, here:getY() + dy, here:getZ())
-            if square and square:getVehicleContainer() == vehicle
-                and Cleaner.squareAccessible(square, playerObj, here) then
+            if square and square:getVehicleContainer() == vehicle and reachable(square, playerObj, here) then
                 return true
             end
         end
@@ -92,7 +99,7 @@ local function findRoot(playerObj, here, src)
     if src.v ~= nil then
         -- 部件與容器的編號超出範圍時引擎自己回 null（VehicleParts.java:105、IsoObject.java:5062）
         local vehicle, index = getVehicleById(int(src.v) or -1), int(src.p) or -1
-        if not vehicle or beingTowed(vehicle) or not besideVehicle(vehicle, playerObj, here)
+        if not vehicle or mayShed(vehicle) or not besideVehicle(vehicle, playerObj, here)
             or not vehicle:canAccessContainer(index, playerObj) then
             return nil
         end
@@ -105,7 +112,7 @@ local function findRoot(playerObj, here, src)
         return nil
     end
     local square = getCell():getGridSquare(x, y, here:getZ())
-    if not square or not Cleaner.squareAccessible(square, playerObj, here) then return nil end
+    if not square or not reachable(square, playerObj, here) then return nil end
     if src.g ~= nil then return findGroundBag(square, src.w, int(src.g)) end
     if src.c ~= nil then
         local body = pick(square:getStaticMovingObjects(), src.c)
@@ -119,12 +126,20 @@ local function findRoot(playerObj, here, src)
     return object:getContainerByIndex(int(src.i) or -1), object
 end
 
--- 公用來源只能靠「站在哪一格」分辨是誰搬的：有別人站在同一格就分不清
-local function sharesSquare(playerObj, square)
-    for _, other in ipairs(Cleaner.getActivePlayers()) do
-        if other ~= playerObj and other:getCurrentSquare() == square then return true end
+-- 方格 → 站在上面的玩家；兩人以上是 false
+local function whoStandsWhere()
+    local where = {}
+    for _, playerObj in ipairs(Cleaner.getActivePlayers()) do
+        local square = playerObj:getCurrentSquare()
+        if square then where[square] = where[square] == nil and playerObj or false end
     end
-    return false
+    return where
+end
+
+-- 公用來源只能靠「站在哪一格」分辨是誰搬的：有別人站在同一格就分不清
+local function sharesSquare(claim, where)
+    local standing = where[claim.square]
+    return standing ~= nil and standing ~= claim.player
 end
 
 -- 登記一批。回 claim，或 nil 與原因（原因只給除錯 log 用）
@@ -140,15 +155,19 @@ local function register(playerObj, args)
     if not square or type(args.src) ~= "table" or type(args.ids) ~= "table" then return nil, "args" end
 
     local root, holder, vehicle = findRoot(playerObj, here, args.src)
+    if not root then return nil, "source" end
+    if root:getItems():size() > SOURCE_LIMIT then return nil, "size" end
     local source = root
-    if root and args.src.bag ~= nil then
+    if args.src.bag ~= nil then
+        -- 原版只開得了直接放在身上或車廂裡的袋子（ISInventoryPage.lua:1580-1630），不往更裡面找
         local bagId = int(args.src.bag)
-        local bag = bagId and root:getItemWithIDRecursiv(bagId)
-        source = bag and instanceof(bag, "InventoryContainer") and bag:getInventory() or nil
+        local bag = bagId and root:getItemWithID(bagId)
+        if not bag or not instanceof(bag, "InventoryContainer") then return nil, "source" end
+        source = bag:getInventory()
+        if source:getItems():size() > SOURCE_LIMIT then return nil, "size" end
     end
     -- 主背包頂層由 DropStamp 的交易 hook 記，這裡不收
-    if not source or source == playerObj:getInventory() then return nil, "source" end
-    if source:getItems():size() > SOURCE_LIMIT then return nil, "size" end
+    if source == playerObj:getInventory() then return nil, "source" end
 
     local claim = {
         player = playerObj, square = square, source = source, root = root,
@@ -160,20 +179,20 @@ local function register(playerObj, args)
         if id == nil then break end
         id = int(id)
         if i > BATCH_LIMIT or not id or claim.byId[id] then return nil, "ids" end
-        -- 只認此刻真的在容器裡的：原本就在地上的東西不會被標成他丟的
+        -- 只認此刻真的在容器裡、也拿得出來的（運轉中的洗衣機不給拿）：原本就在地上的東西不會被標成他丟的
         local item = source:getItemWithID(id)
-        if not item then return nil, "item" end
-        local entry = { id = id, item = item }
+        if not item or not source:isRemoveItemAllowed(item) then return nil, "item" end
+        -- 撿起來的東西可能還留著舊的地上物件；落地看的是「換成另一個」
+        local entry = { id = id, item = item, world = item:getWorldItem() }
         claim.entries[i], claim.byId[id] = entry, entry
     end
     if #claim.entries == 0 then return nil, "ids" end
     return claim
 end
 
--- 來源還在原本的地方嗎。箱子被砸、被拆時裡面的東西會倒在地上，袋子被別人拿走時換了持有人
-local function sourceIntact(claim)
-    if claim.source:getOutermostContainer() ~= claim.root then return false end
-    if claim.vehicle then return not beingTowed(claim.vehicle) end
+-- 箱子、屍體、地上的袋子還在那一格嗎：被砸、被拆時裡面的東西會倒在地上，那不是玩家丟的。
+-- 這兩個索引要翻那一格的清單，只在有東西落地時問一次
+local function holderInPlace(claim)
     local holder = claim.holder
     return not holder or holder:getObjectIndex() >= 0 or holder:getStaticMovingObjectIndex() >= 0
 end
@@ -190,25 +209,28 @@ local function sendAck(claim, ids, name, at)
 end
 
 -- 對帳：落地的蓋章，搬去別處的結案，還在原處的留著等
-local function settle(id, state)
+local function settle(id, state, where)
     local claim = state.claim
     -- 先拿掉再算：中途出錯也不會每個 tick 重來
     state.claim = nil
     local playerObj = claim.player
     if Cleaner.getOption("TouchTraceEnabled") == false or getTimestampMs() >= claim.expires
-        or playerObj:isDead() or getPlayerByOnlineID(id) ~= playerObj or not sourceIntact(claim) then
+        or playerObj:isDead() or getPlayerByOnlineID(id) ~= playerObj
+        -- 袋子被別人拿走時換了持有人
+        or claim.source:getOutermostContainer() ~= claim.root or (claim.vehicle and mayShed(claim.vehicle)) then
         return
     end
-    if not claim.own and not claim.shared then claim.shared = sharesSquare(playerObj, claim.square) end
+    if not claim.own and not claim.shared then claim.shared = sharesSquare(claim, where or whoStandsWhere()) end
 
-    local ids, at, waiting = {}, nil, false
+    local ids, at, waiting, inPlace = {}, nil, false, nil
     local name = playerObj:getUsername()
     for _, entry in ipairs(claim.entries) do
         local item = entry.item
         local worldObj = not entry.done and item:getWorldItem()
-        if worldObj and worldObj:getWorldObjectIndex() >= 0 then
+        if worldObj and worldObj ~= entry.world then
             entry.done = true
-            if not entry.contested and not claim.shared and worldObj:getSquare() == claim.square
+            if inPlace == nil then inPlace = holderInPlace(claim) end
+            if inPlace and not entry.contested and not claim.shared and worldObj:getSquare() == claim.square
                 and Cleaner.chebyshevDistance(playerObj:getX(), playerObj:getY(),
                     claim.square:getX(), claim.square:getY()) <= 2 then
                 Cleaner.stampDrop(item, name)
@@ -240,7 +262,7 @@ end
 -- 兩個 ClientCommand 之間不保證順序（RELIABLE 不排序，PacketTypes.java:518），一律比序號
 function DropWatch.claim(playerObj, args)
     local seq = type(args) == "table" and int(args.seq)
-    if not seq then return end
+    if not seq or Cleaner.getOption("TouchTraceEnabled") == false then return end
     local state, id = stateFor(playerObj)
     local now = getTimestampMs()
     state.tokens = math.min(BURST, state.tokens + math.max(0, now - state.at) / REFILL_MS)
@@ -250,7 +272,7 @@ function DropWatch.claim(playerObj, args)
     if seq <= state.seq then return end
     state.seq = seq
     -- 上一批可能剛落地、還沒等到 tick：先對完帳，再一律換成這一批
-    if state.claim then settle(id, state) end
+    if state.claim then settle(id, state, nil) end
     state.claim = nil
 
     local claim, reason = register(playerObj, args)
@@ -262,7 +284,7 @@ function DropWatch.claim(playerObj, args)
         return
     end
     claim.seq, claim.expires = seq, now + TTL_MS
-    claim.shared = not claim.own and sharesSquare(playerObj, claim.square)
+    claim.shared = not claim.own and sharesSquare(claim, whoStandsWhere())
     -- 兩人登記同一件：分不清是誰搬成的，兩邊都不記；其中一邊取消也不補認
     for _, other in pairs(states) do
         if other ~= state and other.claim then
@@ -279,20 +301,22 @@ function DropWatch.cancel(playerObj, args)
     local seq = type(args) == "table" and int(args.seq)
     if not seq then return end
     local state, id = stateFor(playerObj)
-    if state.claim and state.claim.seq <= seq then
-        -- 收到取消時可能已經落地：先對完帳再清
-        settle(id, state)
-        state.claim = nil
-    end
     -- 取消比登記先到：記下序號，那一批晚到就不收
     if seq > state.seq then state.seq = seq end
+    if state.claim and state.claim.seq <= seq then
+        -- 收到取消時可能已經落地：先對完帳再清
+        settle(id, state, nil)
+        state.claim = nil
+    end
 end
 
 local function onTick()
-    local gone
+    local gone, where
     for id, state in pairs(states) do
         if state.claim then
-            local ok, err = pcall(settle, id, state)
+            -- 每個 tick 只看一次大家站在哪，全部登記共用
+            if not state.claim.own then where = where or whoStandsWhere() end
+            local ok, err = pcall(settle, id, state, where)
             if not ok then Cleaner.log("drop_watch_error", state.player:getUsername(), 0, 0, 0, err) end
         elseif getPlayerByOnlineID(id) ~= state.player then
             gone = id

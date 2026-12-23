@@ -214,7 +214,8 @@ local function getTouchState(playerNum)
 end
 
 local function queueTouchBatch(action, isGrabAction)
-    if not action.character then
+    -- 服主可以在遊戲中開關，不能只在進遊戲時看一次
+    if not action.character or Cleaner.getOption("TouchTraceEnabled") == false then
         return
     end
     -- 「自己身上搬到自己身上」不回報：與 server 端 DropStamp 的 sameOwner 過濾一致
@@ -303,9 +304,11 @@ local function describeSource(character, src)
     if part then
         return { v = part:getVehicle():getId(), p = part:getIndex(), bag = root ~= src and bag:getID() or nil }
     end
+    -- 戰利品視窗會把地上的袋子收進一個假的 floor 容器（ISInventoryPage.lua:1691），最外層不是袋子自己；
     -- 地上袋子裡的小袋子原版開不了，不處理
-    if root ~= src then return nil end
-    local object = bag and bag:getWorldItem() or root:getParent()
+    local ground = bag and bag:getWorldItem()
+    if root ~= src and not ground then return nil end
+    local object = ground or root:getParent()
     local square = object and object:getSquare()
     if not square then return nil end
     local desc = { x = square:getX(), y = square:getY() }
@@ -321,7 +324,10 @@ end
 
 local function sendDropIntent(character, items, src, dest)
     -- 撿地上的東西也走同一支，items 是 nil（ISGrabItemAction.lua:57）
-    if not items or not src or not dest or dest:getType() ~= "floor" then return nil end
+    if not items or not src or not dest or dest:getType() ~= "floor"
+        or Cleaner.getOption("TouchTraceEnabled") == false then
+        return nil
+    end
     local square = character:getCurrentSquare()
     local source = square and describeSource(character, src)
     if not source then return nil end
@@ -334,8 +340,9 @@ local function sendDropIntent(character, items, src, dest)
     return { player = character, seq = dropSeq }
 end
 
+-- 包 pcall：送取消出錯時，原版的取消交易照樣要做
 local function cancelDropIntent(intent)
-    sendClientCommand(intent.player, Cleaner.COMMAND_MODULE, "dropCancel", { seq = intent.seq })
+    pcall(sendClientCommand, intent.player, Cleaner.COMMAND_MODULE, "dropCancel", { seq = intent.seq })
 end
 
 local function installDropIntent()
@@ -361,11 +368,51 @@ local function installDropIntent()
     end
 end
 
-local function installTouchReporters()
-    if Cleaner._touchReportersInstalled then
-        return
+-- 剛落地的在清單最後面；腳邊堆了上千件也只往回找這麼多
+local DROP_ACK_SCAN_LIMIT = 500
+-- 通知可能比落地封包先到（兩種封包之間不保證順序）：找不到的留著，隔一下再找，最多幾次
+local DROP_ACK_RETRY_MS = 500
+local DROP_ACK_TRIES = 6
+local DROP_ACK_PENDING_LIMIT = 10
+local pendingAcks, nextAckRetry = {}, 0
+
+-- 伺服器蓋好丟棄者的通知：原版落地封包比蓋章早送出，這裡把同樣的兩個章寫進本地副本
+local function applyDropAck(args)
+    if not args or type(args.ids) ~= "table" then return end
+    local square = getCell():getGridSquare(args.x or 0, args.y or 0, args.z or 0)
+    if not square then return end
+    local wanted, left = {}, 0
+    for _, id in ipairs(args.ids) do wanted[id], left = true, left + 1 end
+    local worldObjects = square:getWorldObjects()
+    local last = worldObjects:size() - 1
+    for i = last, math.max(0, last - DROP_ACK_SCAN_LIMIT + 1), -1 do
+        if left == 0 then return end
+        local item = worldObjects:get(i):getItem()
+        if item and wanted[item:getID()] then
+            Cleaner.stampDrop(item, args.name)
+            Cleaner.writeTouch(item, args.name, args.at)
+            wanted[item:getID()] = nil
+            left = left - 1
+        end
     end
-    if not isClient() or Cleaner.getOption("TouchTraceEnabled") == false then
+    local tries = (args.tries or 0) + 1
+    if left == 0 or tries >= DROP_ACK_TRIES or #pendingAcks >= DROP_ACK_PENDING_LIMIT then return end
+    local ids = {}
+    for id in pairs(wanted) do ids[#ids + 1] = id end
+    if #pendingAcks == 0 then nextAckRetry = getTimestampMs() + DROP_ACK_RETRY_MS end
+    pendingAcks[#pendingAcks + 1] = { ids = ids, x = args.x, y = args.y, z = args.z, name = args.name, at = args.at,
+        tries = tries }
+end
+
+local function retryDropAcks()
+    if #pendingAcks == 0 or getTimestampMs() < nextAckRetry then return end
+    local waiting = pendingAcks
+    pendingAcks = {}
+    for _, args in ipairs(waiting) do applyDropAck(args) end
+end
+
+local function installTouchReporters()
+    if Cleaner._touchReportersInstalled or not isClient() then
         return
     end
     Cleaner._touchReportersInstalled = true
@@ -387,30 +434,8 @@ local function installTouchReporters()
     end
 
     Events.OnTick.Add(flushTouch)
+    Events.OnTick.Add(retryDropAcks)
     installDropIntent()
-end
-
--- 剛落地的在清單最後面；腳邊堆了上千件也只往回找這麼多
-local DROP_ACK_SCAN_LIMIT = 500
-
--- 伺服器蓋好丟棄者的通知：原版落地封包比蓋章早送出，這裡把同樣的兩個章寫進本地副本
-local function applyDropAck(args)
-    if not args or type(args.ids) ~= "table" then return end
-    local square = getCell():getGridSquare(args.x or 0, args.y or 0, args.z or 0)
-    if not square then return end
-    local wanted, left = {}, 0
-    for _, id in ipairs(args.ids) do wanted[id], left = true, left + 1 end
-    local worldObjects = square:getWorldObjects()
-    local last = worldObjects:size() - 1
-    for i = last, math.max(0, last - DROP_ACK_SCAN_LIMIT + 1), -1 do
-        if left == 0 then return end
-        local item = worldObjects:get(i):getItem()
-        if item and wanted[item:getID()] then
-            Cleaner.stampDrop(item, args.name)
-            Cleaner.writeTouch(item, args.name, args.at)
-            left = left - 1
-        end
-    end
 end
 
 local function applyTouchAck(args)

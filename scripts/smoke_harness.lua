@@ -7083,6 +7083,8 @@ local function square(x, y, z)
         function sq:getStaticMovingObjects() return strict(self.bodies) end
         function sq:getWorldObjects() return strict(self.floor, true) end
         function sq:isBlockedTo() return self.blocked end
+        -- 有方向性：從站的那格問走不走得到目標格（IsoGridSquare.java:913-941）
+        function sq:canReachTo(other) return self == other or other.unreachable ~= true end
         function sq:getVehicleContainer() return self.vehicle end
         squares[key] = sq
     end
@@ -7093,8 +7095,12 @@ getCell = function()
         getAnimals = function() return nil end, getChunkForGridSquare = function() return nil end }
 end
 instanceof = function(obj, class) return type(obj) == "table" and obj.class == class end
+-- 引擎的 getObjectIndex／getWorldObjectIndex 是 indexOf，從頭翻那一格的清單，也算成本
 local function indexIn(list, obj)
-    for i, o in ipairs(list) do if o == obj then return i - 1 end end
+    for i, o in ipairs(list) do
+        floorWalks = floorWalks + 1
+        if o == obj then return i - 1 end
+    end
     return -1
 end
 
@@ -7104,13 +7110,8 @@ local function box()
     function c:getItemWithID(id)
         for _, it in ipairs(self.items) do if it.id == id then return it end end
     end
-    function c:getItemWithIDRecursiv(id)
-        for _, it in ipairs(self.items) do
-            if it.id == id then return it end
-            local found = it.inside and it.inside:getItemWithIDRecursiv(id)
-            if found then return found end
-        end
-    end
+    function c:getItemWithIDRecursiv() error("遞迴找袋子沒有總件數上限（ItemContainer.java:3141）") end
+    function c:isRemoveItemAllowed() return not self.running end
     function c:getContainingItem() return self.bag end
     function c:getParent() return self.parent end
     function c:getVehiclePart() return self.part end
@@ -7165,6 +7166,21 @@ local function land(it, sq)
     sq.floor[#sq.floor + 1], sq.objs[#sq.objs + 1] = wo, wo
     it.world = wo
     return wo
+end
+-- 停著、沒人坐駕駛座的車；欄位改掉就變成開動、滑行或已移除
+local function vehicle52(parts)
+    local car = { speed = 0 }
+    function car:getId() return 7 end
+    function car:getPartByIndex(i) return { getItemContainer = function() return parts[i] end } end
+    function car:canAccessContainer(i, p)
+        assert(type(i) == "number", "canAccessContainer 的第一個參數是部件編號（BaseVehicle.java:8427）")
+        return not self.shut and parts[i] ~= nil and not p:isDead()
+    end
+    function car:getVehicleTowedBy() return self.tow end
+    function car:getDriver() return self.driver end
+    function car:getCurrentSpeedKmHour() return self.speed end
+    function car:isRemovedFromWorld() return self.removed == true end
+    return car
 end
 local function furniture(sq, class)
     local o = { class = class or "IsoObject", boxes = {}, sq = sq }
@@ -7261,8 +7277,6 @@ do
     local pack = ann.inv:put(bagItem())
     case("身上背包", pack.inside, { bag = pack.id })
     case("別人的舊丟棄紀錄", pack.inside, { bag = pack.id }, { old = "carol" })
-    local pouch = pack.inside:put(bagItem())
-    case("背包裡的小包", pouch.inside, { bag = pouch.id })
     local c, d, o = crate()
     case("箱子", c, d)
     case("箱子的第二個容器", o:addBox(), { x = 11, y = 10, o = d.o, i = 1 })
@@ -7276,14 +7290,8 @@ do
     case("地上的袋子（兩端清單順序不同）", ground.inside, { x = 9, y = 10, w = 0, g = ground.id })
     case("地上的袋子（位置超出範圍）", ground.inside, { x = 9, y = 10, w = 99, g = ground.id })
     case("地上的袋子（位置是負數）", ground.inside, { x = 9, y = 10, w = -9, g = ground.id })
-    local car = { getVehicleTowedBy = function() return nil end }
     local trunk = box()
-    local open = true
-    function car:getPartByIndex(i) return { getItemContainer = function() return i == 2 and trunk or nil end } end
-    function car:canAccessContainer(i, p)
-        assert(type(i) == "number", "canAccessContainer 的第一個參數是部件編號（BaseVehicle.java:8427）")
-        return open and i == 2 and p == ann
-    end
+    local car = vehicle52({ [2] = trunk })
     vehicles[7] = car
     square(11, 11).vehicle = car
     case("車廂", trunk, { v = 7, p = 2 })
@@ -7300,15 +7308,18 @@ do
         it.world = nil
         trunk:put(it)
     end
-    open = false
+    car.shut = true
     refused("車門關著", { v = 7, p = 2 })
-    open = true
+    car.shut = nil
     refused("部件編號超出範圍", { v = 7, p = 99 })
     refused("沒有容器的部件", { v = 7, p = 1 })
     refused("沒有這台車", { v = 8, p = 2 })
     square(11, 11).blocked = true
     refused("車在牆後", { v = 7, p = 2 })
     square(11, 11).blocked = false
+    square(11, 11).unreachable = true
+    refused("車在走不到的那一格", { v = 7, p = 2 })
+    square(11, 11).unreachable = nil
     square(11, 11).vehicle, square(13, 13).vehicle = nil, car
     refused("車不在身邊", { v = 7, p = 2 })
 end
@@ -7345,6 +7356,9 @@ do
     pair("箱子在樓上", function(c, d, _, items) local up, ud = crate(11, 10, 1); up:put(items[1]); return ud end)
     pair("別人的安全屋", function() safehouseAllows = false end)
     pair("箱子在牆後", function() square(11, 10).blocked = true end)
+    pair("箱子在樓梯口走不到的那一邊", function() square(11, 10).unreachable = true end)
+    pair("運轉中的洗衣機", function(c) c.running = true end)
+    pair("序號是無限大", function() end, { seq = math.huge })
     pair("上鎖的箱子", function(_, _, o) o.class, o.locked = "IsoThumpable", true end)
     pair("物件編號超出範圍", function(_, d) return { x = 11, y = 10, o = 9, i = 0 } end)
     pair("物件編號不是整數", function(_, d) return { x = 11, y = 10, o = 0 / 0, i = 0 } end)
@@ -7367,6 +7381,13 @@ do
     land(it, square(10, 10))
     runTicks(1)
     check(by(it) == nil, "主背包頂層不收：那條路由原本的交易事件記")
+    reset()
+    local pouch = ann.inv:put(bagItem()).inside:put(bagItem())
+    it = pouch.inside:put(thing())
+    intent(ann, { bag = pouch.id }, { it })
+    land(it, square(10, 10))
+    runTicks(1)
+    check(by(it) == nil, "背包裡的小包：原版開不了，不往裡面找")
     reset()
     local theirs = bob.inv:put(bagItem())
     it = theirs.inside:put(thing())
@@ -7407,10 +7428,23 @@ do
     changed("登記的人已經走遠", function() ann.x = 13 end)
     changed("別人也站在那一格", function() bob.x = 10 end)
     changed("別人踩過那一格又走開", function() bob.x = 10; runTicks(1); bob.x = 14 end)
-    changed("地上物件已被撿走", function(it) land(it, square(10, 10)); square(10, 10).floor = {} end)
+    changed("別人也站在那一格（名單排在前面）", function() bob.x = 10; onlineRoster = { bob, ann } end)
 
+    -- 撿起來的東西還掛著舊的地上物件：沒真的再落地就不能算
     reset()
     local c, d = crate()
+    local used = thing()
+    land(used, square(10, 10))
+    c:put(used)
+    intent(ann, d, { used })
+    runTicks(1)
+    check(by(used) == nil, "箱子裡的東西還掛著舊的地上物件：還沒落地，不蓋")
+    land(used, square(10, 10))
+    runTicks(1)
+    check(by(used) == "ann", "真的再落地才蓋")
+
+    reset()
+    c, d = crate()
     bob.x = 10
     local it = c:put(thing("carol"))
     intent(ann, d, { it })
@@ -7419,30 +7453,29 @@ do
     runTicks(1)
     check(by(it) == "carol", "登記當下別人就站在同一格：不蓋")
 
-    -- 行進中的拖車會自己震落重物（BaseVehicle.java:3302）
+    -- 開動的車會自己震落東西（Vehicles.lua:784-812、BaseVehicle.java:3302）
     reset()
-    local trunk, towed = box(), nil
-    vehicles[7] = {
-        getPartByIndex = function() return { getItemContainer = function() return trunk end } end,
-        canAccessContainer = function() return true end,
-        getVehicleTowedBy = function() return towed end,
-    }
-    square(11, 11).vehicle = vehicles[7]
-    local function trailer(label, before, after, want)
-        nowMs = nowMs + 1000
-        towed = before
-        local cargo = trunk:put(thing())
-        intent(ann, { v = 7, p = 0 }, { cargo })
-        towed = after
-        land(cargo, square(10, 10))
-        runTicks(1)
-        check(by(cargo) == want, label)
+    local trunk = box()
+    local car = vehicle52({ [0] = trunk })
+    vehicles[7] = car
+    square(11, 11).vehicle = car
+    local function shed(label, key, bad, idle)
+        for _, step in ipairs({ { idle, idle, "ann", "照記" }, { bad, idle, nil, "不登記" }, { idle, bad, nil, "登記後才發生，不蓋" } }) do
+            nowMs = nowMs + 1000
+            car[key] = step[1]
+            local cargo = trunk:put(thing())
+            intent(ann, { v = 7, p = 0 }, { cargo })
+            car[key] = step[2]
+            land(cargo, square(10, 10))
+            runTicks(1)
+            check(by(cargo) == step[3], label .. "：" .. step[4])
+            car[key] = idle
+        end
     end
-    local driven = { getDriver = function() return bob end }
-    local parked = { getDriver = function() return nil end }
-    trailer("接著車但沒人開的拖車：照記", parked, parked, "ann")
-    trailer("有人開車拖著：不登記", driven, parked, nil)
-    trailer("登記後才有人開走：不蓋", parked, driven, nil)
+    shed("拖車（前面的車有人開）", "tow", { getDriver = function() return bob end }, { getDriver = function() return nil end })
+    shed("車（有人坐在駕駛座）", "driver", bob, nil)
+    shed("車（沒人開但還在滑行）", "speed", -21, 0.4)
+    shed("車（已經從世界移除）", "removed", true, false)
 
     reset()
     local pack = ann.inv:put(bagItem())
@@ -7550,6 +7583,18 @@ do
     land(a, square(10, 10))
     command(ann, "dropCancel", { seq = seq })
     check(by(a) == "ann", "已經落地才收到取消：照記")
+
+    -- 對帳出錯也要記住取消的序號，晚到的登記才不會復活
+    reset()
+    c, d = crate()
+    a, b = c:put(thing()), c:put(thing())
+    seq = intent(ann, d, { a })
+    a.getWorldItem = function() error("壞掉的物品") end
+    pcall(command, ann, "dropCancel", { seq = seq + 1 })
+    intent(ann, d, { b })
+    land(b, square(10, 10))
+    runTicks(1)
+    check(by(b) == nil, "取消時對帳出錯：序號照樣往前，那一批不復活")
 end
 
 -- ⑥ 頻率與成本
@@ -7607,7 +7652,7 @@ do
     floorWalks = 0
     land(it, square(10, 10))
     runTicks(3)
-    check(by(it) == "ann" and floorWalks == 0, "腳邊 3000 件：只看登記的那件，不翻地板（實際翻 " .. floorWalks .. " 件）")
+    check(by(it) == "ann" and floorWalks <= 1, "腳邊 3000 件：只看登記的那件，不翻地板（實際翻 " .. floorWalks .. " 件）")
     local untouched = 0
     for _, wo in ipairs(square(10, 10).floor) do if by(wo:getItem()) then untouched = untouched + 1 end end
     check(untouched == 1, "腳邊原本的 3000 件沒有任何一件被標")
@@ -7622,8 +7667,53 @@ do
     c.getItems = function() return { size = function() return 200001 end } end
     c.getItemWithID = function() error("塞爆的箱子不該逐件找") end
     intent(ann, d, { it })
+    local trunk = c
+    vehicles[7] = vehicle52({ [0] = trunk })
+    square(11, 11).vehicle = vehicles[7]
+    intent(ann, { v = 7, p = 0, bag = deep.id }, { it })
     runTicks(1)
-    check(true, "塞爆的箱子：不找、不登記、不出錯")
+    check(true, "塞爆的箱子、塞爆的車廂裡的袋子：不找、不登記、不出錯")
+
+    -- 屍體不在一般物件清單裡，找它要先翻完整格：等待期間不能每個 tick 都翻
+    reset()
+    local here = square(10, 10)
+    local body = furniture(here, "IsoDeadBody")
+    here.bodies[1] = body
+    local loot, batch = body:addBox(), {}
+    for _ = 1, 3000 do land(thing(), here) end
+    for i = 1, 20 do batch[i] = loot:put(thing()) end
+    floorWalks = 0
+    intent(ann, { x = 10, y = 10, c = 0 }, batch)
+    runTicks(20)
+    check(floorWalks == 0, "等落地的 20 個 tick：不翻腳邊的 3000 件（實際翻 " .. floorWalks .. " 件）")
+    for _, one in ipairs(batch) do land(one, here) end
+    runTicks(1)
+    local done = 0
+    for _, one in ipairs(batch) do if by(one) then done = done + 1 end end
+    check(done == 20 and floorWalks <= 3021, "20 件一起落地：整批只確認一次屍體還在（實際翻 " .. floorWalks .. " 件）")
+
+    -- 大家站在哪，每個 tick 只看一次
+    reset()
+    c, d = crate()
+    bob.x = 11
+    intent(ann, d, { c:put(thing()) })
+    intent(bob, d, { c:put(thing()) })
+    local realPlayers, looks = C.getActivePlayers, 0
+    C.getActivePlayers = function() looks = looks + 1; return realPlayers() end
+    runTicks(5)
+    C.getActivePlayers = realPlayers
+    -- 別的掃描可能剛好也看一次；兩筆登記各看各的會是 10 次以上
+    check(looks >= 5 and looks <= 6, "兩人同時從箱子搬、5 個 tick：玩家名單每個 tick 看一次（實際 " .. looks .. "）")
+
+    -- 關閉記錄：連來源都不找
+    reset()
+    c, d = crate()
+    it = c:put(thing())
+    sv.TouchTraceEnabled = false
+    local searched = 0
+    c.getItemWithID = function() searched = searched + 1; return it end
+    intent(ann, d, { it })
+    check(searched == 0, "關閉記錄：伺服器不翻容器")
 
     -- 一件出錯不會每個 tick 重來，也不影響別人那一批
     reset()
@@ -7655,7 +7745,20 @@ do
     isClient = function() return true end
     sendClientCommand = function(p, _, name, args) log[#log + 1] = { what = name, p = p, args = args } end
     C._touchReportersInstalled = nil
+    -- 進遊戲時記錄是關的，之後才打開
+    sv.TouchTraceEnabled = false
     for _, fn in ipairs(CREATE_PLAYER_HANDLERS) do fn() end
+    ann.getPlayerNum = function() return 0 end
+    local function moved()
+        log = {}
+        ISInventoryTransferAction.perform({ character = ann, queueList = { { items = { thing() } } } })
+        nowMs = nowMs + 60000
+        runTicks(1)
+        return #log == 1 and log[1].what == "touch"
+    end
+    check(not moved(), "關閉記錄：搬動容器裡的東西不回報")
+    sv.TouchTraceEnabled = true
+    check(moved(), "服主在遊戲中打開：不用重進就回報")
     local floor = box(); floor.kind = "floor"
     local function drag(p, src, items, dest)
         log = {}
@@ -7669,6 +7772,9 @@ do
     local corpse = body:addBox()
     local ground = bagItem()
     land(ground, square(9, 10))
+    -- 戰利品視窗一開，地上的袋子就被放進假的 floor 容器（ISInventoryPage.lua:1691）
+    floor:put(ground)
+    local inner = ground.inside:put(bagItem())
     local car = { getId = function() return 7 end }
     local trunk = box()
     trunk.parent = car
@@ -7708,6 +7814,13 @@ do
         check(#log == 1 and log[1].what == "create" and (mayBreak or not broke), label .. "：不送登記")
     end
     silent("主背包", ann, ann.inv, { thing() })
+    silent("地上袋子裡的小袋子", ann, inner.inside, { thing() })
+    silent("箱子裡的袋子", ann, c:put(bagItem()).inside, { thing() })
+    sv.TouchTraceEnabled = false
+    silent("服主關閉記錄", ann, c, { thing() })
+    sv.TouchTraceEnabled = true
+    drag(ann, c, { thing() })
+    check(log[1].what == "dropIntent", "服主在遊戲中重新打開：不用重進就照送")
     silent("從地上搬", ann, floor, { thing() })
     silent("放進別的容器", ann, c, { thing() }, trunk)
     silent("撿地上的東西（沒有清單）", ann, c, nil)
@@ -7737,6 +7850,18 @@ do
     local id = drag(ann, c, { thing() })
     check(id == 0 and #log == 3 and log[3].what == "dropCancel" and log[3].args.seq == log[1].args.seq,
         "一開始就被拒：馬上送取消")
+    reject = false
+    local idC = drag(ann, c, { thing() })
+    local realSend = sendClientCommand
+    sendClientCommand = function(_, _, name) if name == "dropCancel" then error("別的 MOD 的包裝壞了") end end
+    log = {}
+    local survived = pcall(removeItemTransaction, idC, true)
+    check(survived and #log == 1 and log[1].what == "remove" and log[1].id == idC and log[1].cancelled == true,
+        "送取消出錯：原版的取消交易照樣執行")
+    reject = true
+    local fine, back = pcall(drag, ann, c, { thing() })
+    check(fine and back == 0, "被拒時送取消出錯：編號照樣回傳")
+    sendClientCommand = realSend
 
     -- 伺服器通知落地：在那一格從後面往前找，寫回丟棄者與操作者
     local here = square(10, 10)
@@ -7758,6 +7883,30 @@ do
     ack({ ids = { mine.id }, x = 90, y = 90, z = 0, name = "x", at = STAMP_HOUR })
     ack({})
     check(by(mine) == "bob", "缺名字、格子沒載入、空的通知：不改也不出錯")
+
+    -- 通知比落地封包先到：留著再找；一直沒來就放掉
+    nowMs = nowMs + 60000
+    for _ = 1, 10 do nowMs = nowMs + 500; runTicks(1) end
+    local late, never = thing("carol"), thing()
+    ack({ ids = { late.id, mine.id }, x = 10, y = 10, z = 0, name = "ann", at = STAMP_HOUR })
+    check(by(late) == "carol" and by(mine) == "ann", "通知先到：找得到的先寫")
+    C.stampDrop(mine, "dave")
+    land(late, here)
+    runTicks(1)
+    check(by(late) == "carol", "還沒到重找的時間：先不翻")
+    nowMs = nowMs + 500
+    runTicks(1)
+    check(by(late) == "ann" and by(mine) == "dave", "落地封包晚到：0.5 秒後補上，已經寫過的不重寫")
+    ack({ ids = { never.id }, x = 10, y = 10, z = 0, name = "ann", at = STAMP_HOUR })
+    for _ = 1, 10 do nowMs = nowMs + 500; runTicks(1) end
+    floorWalks = 0
+    for _ = 1, 10 do nowMs = nowMs + 500; runTicks(1) end
+    check(floorWalks == 0, "一直沒落地：找幾次就放掉，不會一直翻地板")
+    for _ = 1, 60 do ack({ ids = { never.id }, x = 10, y = 10, z = 0, name = "ann", at = STAMP_HOUR }) end
+    floorWalks = 0
+    nowMs = nowMs + 500
+    runTicks(1)
+    check(floorWalks > 0 and floorWalks <= 10 * 500, "一次來很多找不到的通知：最多留 10 則（實際翻 " .. floorWalks .. " 件）")
 end
 
 getCell, getVehicleById, getPlayerByOnlineID, instanceof = saved.cell, saved.vehicle, saved.online, saved.inst

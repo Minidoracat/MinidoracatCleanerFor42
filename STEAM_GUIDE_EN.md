@@ -113,7 +113,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3779823349
 [*] [b]What it shows[/b]: the last dropper and the last player who moved it between containers.
 [*] [b]Time[/b]: your local time, to the hour (marked ~).
 [*] [b]Not recorded[/b]: moves within your own bags.
-[*] [b]Unclear drops are not recorded (multiplayer)[/b]: for example when two players move the same item, or stand on the same tile while dropping from a crate. An existing record stays; items without one count as natural.
+[*] [b]Unclear drops are not recorded (multiplayer)[/b]: for example when two players move the same item, stand on the same tile while dropping from a crate, or someone sits in the driver's seat while you unload. An existing record stays; items without one count as natural.
 [/list]
 [h3]Placement record (multiplayer)[/h3]
 [list]
