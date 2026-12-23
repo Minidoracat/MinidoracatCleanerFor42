@@ -235,6 +235,8 @@ TEN_MINUTE_HANDLERS = {}
 SERVER_STARTED_HANDLERS = {}
 -- 物品右鍵選單（ContextMenu 的手動刪除），情境四十七用
 INVENTORY_MENU_HANDLERS = {}
+-- 落地封包處理完的事件，情境五十二用
+OBJECT_ADDED_HANDLERS = {}
 Events = setmetatable({}, {
     __index = function(_, name)
         return {
@@ -248,6 +250,7 @@ Events = setmetatable({}, {
                 elseif name == "OnServerCommand" then SERVER_COMMAND_HANDLERS[#SERVER_COMMAND_HANDLERS + 1] = fn
                 elseif name == "OnCreatePlayer" then CREATE_PLAYER_HANDLERS[#CREATE_PLAYER_HANDLERS + 1] = fn
                 elseif name == "EveryTenMinutes" then TEN_MINUTE_HANDLERS[#TEN_MINUTE_HANDLERS + 1] = fn
+                elseif name == "OnObjectAdded" then OBJECT_ADDED_HANDLERS[#OBJECT_ADDED_HANDLERS + 1] = fn
                 elseif name == "OnServerStarted" then SERVER_STARTED_HANDLERS[#SERVER_STARTED_HANDLERS + 1] = fn end
             end,
             -- 只有 OnTick 需要（Client 的 sandboxTextQuery 送出後移除自己）
@@ -7083,8 +7086,13 @@ local function square(x, y, z)
         function sq:getStaticMovingObjects() return strict(self.bodies) end
         function sq:getWorldObjects() return strict(self.floor, true) end
         function sq:isBlockedTo() return self.blocked end
-        -- 有方向性：從站的那格問走不走得到目標格（IsoGridSquare.java:913-941）
-        function sq:canReachTo(other) return self == other or other.unreachable ~= true end
+        -- 有方向性：從站的那格問走不走得到目標格（IsoGridSquare.java:913-941）；
+        -- 往北、往西翻自己這格找牆，往南、往東翻對面那格（:4525），都算成本
+        function sq:canReachTo(other)
+            if self == other then return true end
+            floorWalks = floorWalks + #((other:getY() < y or other:getX() < x) and self or other).objs
+            return other.unreachable ~= true
+        end
         function sq:getVehicleContainer() return self.vehicle end
         squares[key] = sq
     end
@@ -7297,6 +7305,20 @@ do
     case("車廂", trunk, { v = 7, p = 2 })
     local sack = trunk:put(bagItem())
     case("車廂裡的袋子", sack.inside, { v = 7, p = 2, bag = sack.id })
+
+    -- 箱子裡的袋子原版開不了：客戶端不會送，伺服器也不能收（運轉中的洗衣機擋不到袋子裡的東西）
+    local boxed = c:put(bagItem())
+    local kept = boxed.inside:put(thing())
+    intent(ann, { x = 11, y = 10, o = d.o, i = 0, bag = boxed.id }, { kept })
+    land(kept, square(10, 10))
+    runTicks(1)
+    check(by(kept) == nil, "箱子裡的袋子：伺服器也不登記")
+    local pouch = ground.inside:put(bagItem())
+    kept = pouch.inside:put(thing())
+    intent(ann, { x = 9, y = 10, w = 1, g = ground.id, bag = pouch.id }, { kept })
+    land(kept, square(10, 10))
+    runTicks(1)
+    check(by(kept) == nil, "地上袋子裡的小袋子：伺服器也不登記")
 
     -- 車廂的反面：門關著、不在身邊、部件編號亂填、沒有容器的部件
     local it = trunk:put(thing())
@@ -7663,7 +7685,8 @@ do
     it = deep.inside:put(thing())
     floorWalks = 0
     intent(ann, { x = 9, y = 10, w = 3000, g = deep.id }, { it })
-    check(floorWalks <= 500, "找地上的袋子有件數上限（實際翻 " .. floorWalks .. " 件）")
+    local bags = floorWalks - #square(10, 10).objs -- 問走不走得到會翻自己腳下那格一次
+    check(bags <= 500, "找地上的袋子有件數上限（實際翻 " .. bags .. " 件）")
     c.getItems = function() return { size = function() return 200001 end } end
     c.getItemWithID = function() error("塞爆的箱子不該逐件找") end
     intent(ann, d, { it })
@@ -7673,6 +7696,20 @@ do
     intent(ann, { v = 7, p = 0, bag = deep.id }, { it })
     runTicks(1)
     check(true, "塞爆的箱子、塞爆的車廂裡的袋子：不找、不登記、不出錯")
+
+    -- 問走不走得到會翻整格的物件：腳下或對面那格堆到離譜就不問、不記
+    for _, where in ipairs({ { 10, 10, "腳下" }, { 11, 10, "箱子那格" } }) do
+        reset()
+        c, d = crate()
+        it = c:put(thing())
+        local objs = square(where[1], where[2]).objs
+        for i = #objs + 1, 10001 do objs[i] = objs[1] or c end
+        floorWalks = 0
+        intent(ann, d, { it })
+        land(it, square(10, 10))
+        runTicks(1)
+        check(by(it) == nil and floorWalks == 0, where[3] .. "堆了 10001 件：不翻、不記（實際翻 " .. floorWalks .. " 件）")
+    end
 
     -- 屍體不在一般物件清單裡，找它要先翻完整格：等待期間不能每個 tick 都翻
     reset()
@@ -7759,6 +7796,16 @@ do
     check(not moved(), "關閉記錄：搬動容器裡的東西不回報")
     sv.TouchTraceEnabled = true
     check(moved(), "服主在遊戲中打開：不用重進就回報")
+    -- 排進待送之後才關：不送，重新打開也不補送
+    log = {}
+    ISInventoryTransferAction.perform({ character = ann, queueList = { { items = { thing() } } } })
+    sv.TouchTraceEnabled = false
+    nowMs = nowMs + 60000
+    runTicks(1)
+    sv.TouchTraceEnabled = true
+    nowMs = nowMs + 60000
+    runTicks(1)
+    check(#log == 0, "搬完還沒送出就關閉記錄：不送，重新打開也不補送")
     local floor = box(); floor.kind = "floor"
     local function drag(p, src, items, dest)
         log = {}
@@ -7884,29 +7931,65 @@ do
     ack({})
     check(by(mine) == "bob", "缺名字、格子沒載入、空的通知：不改也不出錯")
 
-    -- 通知比落地封包先到：留著再找；一直沒來就放掉
-    nowMs = nowMs + 60000
-    for _ = 1, 10 do nowMs = nowMs + 500; runTicks(1) end
-    local late, never = thing("carol"), thing()
-    ack({ ids = { late.id, mine.id }, x = 10, y = 10, z = 0, name = "ann", at = STAMP_HOUR })
+    -- 通知比落地封包先到：落地那一刻補，只補第一次
+    local function arrive(it, sq)
+        local wo = land(it, sq or here)
+        for _, fn in ipairs(OBJECT_ADDED_HANDLERS) do fn(wo) end
+    end
+    local function early(name, x, ...)
+        local ids = {}
+        for i, it in ipairs({ ... }) do ids[i] = it.id end
+        ack({ ids = ids, x = x or 10, y = 10, z = 0, name = name, at = STAMP_HOUR })
+    end
+    local late = thing("carol")
+    early("ann", nil, late, mine)
     check(by(late) == "carol" and by(mine) == "ann", "通知先到：找得到的先寫")
     C.stampDrop(mine, "dave")
+    floorWalks = 0
+    arrive(late)
+    name, at = C.readTouch(late)
+    check(by(late) == "ann" and name == "ann" and at == STAMP_HOUR and floorWalks == 0,
+        "落地封包晚到：落地就補上，不翻地板（實際翻 " .. floorWalks .. " 件）")
+    arrive(mine)
+    C.stampDrop(late, "erin")
+    arrive(late)
+    check(by(mine) == "dave" and by(late) == "erin", "已經寫過的、同一件再被別人丟：不拿舊通知蓋掉")
+
+    late = thing()
+    early("ann", nil, late)
     land(late, here)
-    runTicks(1)
-    check(by(late) == "carol", "還沒到重找的時間：先不翻")
-    nowMs = nowMs + 500
-    runTicks(1)
-    check(by(late) == "ann" and by(mine) == "dave", "落地封包晚到：0.5 秒後補上，已經寫過的不重寫")
-    ack({ ids = { never.id }, x = 10, y = 10, z = 0, name = "ann", at = STAMP_HOUR })
-    for _ = 1, 10 do nowMs = nowMs + 500; runTicks(1) end
-    floorWalks = 0
-    for _ = 1, 10 do nowMs = nowMs + 500; runTicks(1) end
-    check(floorWalks == 0, "一直沒落地：找幾次就放掉，不會一直翻地板")
-    for _ = 1, 60 do ack({ ids = { never.id }, x = 10, y = 10, z = 0, name = "ann", at = STAMP_HOUR }) end
-    floorWalks = 0
-    nowMs = nowMs + 500
-    runTicks(1)
-    check(floorWalks > 0 and floorWalks <= 10 * 500, "一次來很多找不到的通知：最多留 10 則（實際翻 " .. floorWalks .. " 件）")
+    early("bob", nil, late)
+    arrive(late)
+    check(by(late) == "bob", "同一件有新的通知：舊的作廢")
+
+    late = thing()
+    early("ann", 90, late)
+    square(90, 10)
+    arrive(late, square(90, 10))
+    check(by(late) == "ann", "通知到的時候那一格還沒載入：載入落地後補上")
+
+    late = thing("carol")
+    early("ann", nil, late)
+    arrive(late, square(12, 10))
+    arrive(late)
+    check(by(late) == "carol", "落在別的格子：那則通知作廢")
+
+    late = thing("carol")
+    early("ann", nil, late)
+    nowMs = nowMs + 3001
+    arrive(late)
+    check(by(late) == "carol", "超過 3 秒才落地：不補")
+
+    local first = thing("carol")
+    early("ann", nil, first)
+    for _ = 1, 10 do
+        local lost = {}
+        for i = 1, 20 do lost[i] = thing() end
+        early("ann", nil, table.unpack(lost))
+    end
+    arrive(first)
+    check(by(first) == "carol", "一直沒落地的通知有件數上限，滿了清掉")
+    for _, fn in ipairs(OBJECT_ADDED_HANDLERS) do fn({ class = "IsoObject" }) end
 end
 
 getCell, getVehicleById, getPlayerByOnlineID, instanceof = saved.cell, saved.vehicle, saved.online, saved.inst

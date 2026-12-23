@@ -56,9 +56,11 @@ local function mayShed(vehicle)
         or math.abs(vehicle:getCurrentSpeedKmHour()) > 1
 end
 
--- 他現在走得到、也有權翻那一格嗎。canReachTo 是原版戰利品視窗的判斷，樓梯有方向性，要從他那格問起
+-- 他現在走得到、也有權翻那一格嗎。canReachTo 是原版戰利品視窗的判斷，樓梯有方向性，要從他那格問起；
+-- 它找牆時會翻完整格的物件（IsoGridSquare.java:4525），所以先看兩格各有多少件
 local function reachable(square, playerObj, here)
-    return Cleaner.squareAccessible(square, playerObj, here) and here:canReachTo(square)
+    return here:getObjects():size() <= SOURCE_LIMIT and square:getObjects():size() <= SOURCE_LIMIT
+        and Cleaner.squareAccessible(square, playerObj, here) and here:canReachTo(square)
 end
 
 local function besideVehicle(vehicle, playerObj, here)
@@ -159,8 +161,9 @@ local function register(playerObj, args)
     if root:getItems():size() > SOURCE_LIMIT then return nil, "size" end
     local source = root
     if args.src.bag ~= nil then
-        -- 原版只開得了直接放在身上或車廂裡的袋子（ISInventoryPage.lua:1580-1630），不往更裡面找
-        local bagId = int(args.src.bag)
+        -- 原版只開得了直接放在身上或車廂裡的袋子（ISInventoryPage.lua:1580-1630、:1768-1786）：
+        -- 箱子裡的袋子不收（運轉中的洗衣機只擋袋子本身，擋不到袋子裡的東西），也不往更裡面找
+        local bagId = (vehicle or root == playerObj:getInventory()) and int(args.src.bag)
         local bag = bagId and root:getItemWithID(bagId)
         if not bag or not instanceof(bag, "InventoryContainer") then return nil, "source" end
         source = bag:getInventory()
