@@ -257,33 +257,31 @@ local function flushTouch()
     for playerNum, state in pairs(touchStates) do
         if #state.list > 0 then
             now = now or getTimestampMs()
-            if now - state.lastSentAt >= TOUCH_FLUSH_MS then
-                local playerObj = getSpecificPlayer(playerNum)
-                if not playerObj or Cleaner.getOption("TouchTraceEnabled") == false then
-                    -- 該分割畫面玩家已離開，或服主剛關掉記錄：緩衝作廢。清內容、不移除 key——
-                    -- Kahlua table 底層是 LinkedHashMap，迭代中移除 key 有 CME 風險
-                    state.set = {}
+            local playerObj = getSpecificPlayer(playerNum)
+            if not playerObj or Cleaner.getOption("TouchTraceEnabled") == false then
+                -- 該分割畫面玩家已離開，或服主剛關掉記錄：緩衝馬上作廢，不等送出時間（等的時候又打開就會補送）。
+                -- 清內容、不移除 key——Kahlua table 底層是 LinkedHashMap，迭代中移除 key 有 CME 風險
+                state.set = {}
+                state.list = {}
+            elseif now - state.lastSentAt >= TOUCH_FLUSH_MS then
+                local batch = {}
+                local count = math.min(#state.list, Cleaner.CONSTANTS.TOUCH_BATCH_LIMIT)
+                for i = 1, count do
+                    batch[i] = state.list[i]
+                    state.set[batch[i]] = nil
+                end
+                if count == #state.list then
                     state.list = {}
                 else
-                    local batch = {}
-                    local count = math.min(#state.list, Cleaner.CONSTANTS.TOUCH_BATCH_LIMIT)
-                    for i = 1, count do
-                        batch[i] = state.list[i]
-                        state.set[batch[i]] = nil
+                    -- 超量的尾端留待下一個窗口（不丟棄）
+                    local rest = {}
+                    for i = count + 1, #state.list do
+                        rest[#rest + 1] = state.list[i]
                     end
-                    if count == #state.list then
-                        state.list = {}
-                    else
-                        -- 超量的尾端留待下一個窗口（不丟棄）
-                        local rest = {}
-                        for i = count + 1, #state.list do
-                            rest[#rest + 1] = state.list[i]
-                        end
-                        state.list = rest
-                    end
-                    state.lastSentAt = now
-                    sendClientCommand(playerObj, Cleaner.COMMAND_MODULE, "touch", { ids = batch })
+                    state.list = rest
                 end
+                state.lastSentAt = now
+                sendClientCommand(playerObj, Cleaner.COMMAND_MODULE, "touch", { ids = batch })
             end
         end
     end
@@ -370,58 +368,57 @@ end
 
 -- 剛落地的在清單最後面；腳邊堆了上千件也只往回找這麼多
 local DROP_ACK_SCAN_LIMIT = 500
--- 通知可能比落地封包先到（兩種封包之間不保證順序），那一格也可能還沒載入：找不到的記下來，
--- 落地那一刻再補。只補第一次落地，之後再被別人丟就不會蓋到
-local DROP_ACK_WAIT_MS = 3000
-local DROP_ACK_WAIT_LIMIT = 200
--- 物品編號 → 還沒補到的那則通知；滿了整份清掉重來，只影響提示
-local waitingDrops, waitingCount = {}, 0
+-- 通知可能比落地封包先到（兩種封包之間不保證順序），那一格也可能還沒載入：留著，隔一下再找
+local DROP_ACK_RETRY_MS = 500
+local DROP_ACK_KEEP_MS = 10000
+local DROP_ACK_KEEP_LIMIT = 50
+local waitingAcks, nextAckRetry = {}, 0
 
-local function writeDrop(item, ack)
-    Cleaner.stampDrop(item, ack.name)
-    Cleaner.writeTouch(item, ack.name, ack.at)
+-- 找得到的都補；全部補完回 true。編號和落點都要對：每丟一次落點就不同，同一件後來被撿走再丟就對不上，
+-- 所以不管多晚補都不會蓋掉後來的人
+local function writeDropAck(ack)
+    local square = getCell():getGridSquare(ack.x or 0, ack.y or 0, ack.z or 0)
+    if not square then return false end
+    local worldObjects = square:getWorldObjects()
+    local last = worldObjects:size() - 1
+    for i = last, math.max(0, last - DROP_ACK_SCAN_LIMIT + 1), -1 do
+        if ack.left == 0 then break end
+        local worldObj = worldObjects:get(i)
+        local item = worldObj:getItem()
+        local spot = item and ack.wanted[item:getID()]
+        if spot and spot == Cleaner.landingSpot(worldObj) then
+            Cleaner.stampDrop(item, ack.name)
+            Cleaner.writeTouch(item, ack.name, ack.at)
+            ack.wanted[item:getID()] = nil
+            ack.left = ack.left - 1
+        end
+    end
+    return ack.left == 0
 end
 
 -- 伺服器蓋好丟棄者的通知：原版落地封包比蓋章早送出，這裡把同樣的兩個章寫進本地副本。
 -- 不看記錄開關：伺服器那邊已經蓋了，本地要跟它一致
 local function applyDropAck(args)
-    if not args or type(args.ids) ~= "table" then return end
-    local wanted, left = {}, 0
-    for _, id in ipairs(args.ids) do
-        wanted[id], left = true, left + 1
-        waitingDrops[id] = nil
-    end
-    local square = getCell():getGridSquare(args.x or 0, args.y or 0, args.z or 0)
-    if square then
-        local worldObjects = square:getWorldObjects()
-        local last = worldObjects:size() - 1
-        for i = last, math.max(0, last - DROP_ACK_SCAN_LIMIT + 1), -1 do
-            if left == 0 then return end
-            local item = worldObjects:get(i):getItem()
-            if item and wanted[item:getID()] then
-                writeDrop(item, args)
-                wanted[item:getID()] = nil
-                left = left - 1
-            end
-        end
-    end
-    args.till = getTimestampMs() + DROP_ACK_WAIT_MS
-    for id in pairs(wanted) do
-        if waitingCount >= DROP_ACK_WAIT_LIMIT then waitingDrops, waitingCount = {}, 0 end
-        waitingDrops[id], waitingCount = args, waitingCount + 1
-    end
+    if not args or type(args.ids) ~= "table" or type(args.spots) ~= "table" then return end
+    args.wanted, args.left = {}, #args.ids
+    for i, id in ipairs(args.ids) do args.wanted[id] = args.spots[i] end
+    if writeDropAck(args) then return end
+    args.till = getTimestampMs() + DROP_ACK_KEEP_MS
+    -- 滿了先丟最舊的，只影響提示
+    if #waitingAcks >= DROP_ACK_KEEP_LIMIT then table.remove(waitingAcks, 1) end
+    waitingAcks[#waitingAcks + 1] = args
 end
 
--- 落地封包處理完會觸發（AddItemToMapPacket.java:93）
-local function onObjectAdded(object)
-    if waitingCount == 0 or not instanceof(object, "IsoWorldInventoryObject") then return end
-    local item, square = object:getItem(), object:getSquare()
-    local ack = item and waitingDrops[item:getID()]
-    if not ack then return end
-    waitingDrops[item:getID()] = nil
-    if square and square:getX() == ack.x and square:getY() == ack.y and square:getZ() == ack.z
-        and getTimestampMs() <= ack.till then
-        writeDrop(item, ack)
+local function retryDropAcks()
+    if #waitingAcks == 0 then return end
+    local now = getTimestampMs()
+    if now < nextAckRetry then return end
+    nextAckRetry = now + DROP_ACK_RETRY_MS
+    -- 先換掉整份再處理：中途出錯也不會每次重來
+    local acks = waitingAcks
+    waitingAcks = {}
+    for _, ack in ipairs(acks) do
+        if not writeDropAck(ack) and now < ack.till then waitingAcks[#waitingAcks + 1] = ack end
     end
 end
 
@@ -448,7 +445,7 @@ local function installTouchReporters()
     end
 
     Events.OnTick.Add(flushTouch)
-    Events.OnObjectAdded.Add(onObjectAdded)
+    Events.OnTick.Add(retryDropAcks)
     installDropIntent()
 end
 

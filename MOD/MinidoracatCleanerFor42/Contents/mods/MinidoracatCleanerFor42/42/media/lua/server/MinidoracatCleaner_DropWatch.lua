@@ -56,11 +56,21 @@ local function mayShed(vehicle)
         or math.abs(vehicle:getCurrentSpeedKmHour()) > 1
 end
 
--- 他現在走得到、也有權翻那一格嗎。canReachTo 是原版戰利品視窗的判斷，樓梯有方向性，要從他那格問起；
--- 它找牆時會翻完整格的物件（IsoGridSquare.java:4525），所以先看兩格各有多少件
+-- 查有沒有牆、門、窗擋著時，引擎會翻完整格的物件（IsoGridSquare.java:4525、:429）；斜向還會翻夾在中間的
+-- 那兩格（:3528-3535）。要翻的每一格都先看件數，有一格太多就不查
+local function crowded(here, square)
+    for _, x in ipairs({ here:getX(), square:getX() }) do
+        for _, y in ipairs({ here:getY(), square:getY() }) do
+            local between = getCell():getGridSquare(x, y, here:getZ())
+            if between and between:getObjects():size() > SOURCE_LIMIT then return true end
+        end
+    end
+    return false
+end
+
+-- 他現在走得到、也有權翻那一格嗎。canReachTo 是原版戰利品視窗的判斷，樓梯有方向性，要從他那格問起
 local function reachable(square, playerObj, here)
-    return here:getObjects():size() <= SOURCE_LIMIT and square:getObjects():size() <= SOURCE_LIMIT
-        and Cleaner.squareAccessible(square, playerObj, here) and here:canReachTo(square)
+    return not crowded(here, square) and Cleaner.squareAccessible(square, playerObj, here) and here:canReachTo(square)
 end
 
 local function besideVehicle(vehicle, playerObj, here)
@@ -200,10 +210,10 @@ local function holderInPlace(claim)
     return not holder or holder:getObjectIndex() >= 0 or holder:getStaticMovingObjectIndex() >= 0
 end
 
-local function sendAck(claim, ids, name, at)
+local function sendAck(claim, ids, spots, name, at)
     local x, y, z = claim.square:getX(), claim.square:getY(), claim.square:getZ()
     -- 原版的落地封包在蓋章之前就送出，帶不到章；附近的客戶端靠這一則補上
-    local payload = { ids = ids, x = x, y = y, z = z, name = Cleaner.sanitizeName(name), at = at }
+    local payload = { ids = ids, spots = spots, x = x, y = y, z = z, name = Cleaner.sanitizeName(name), at = at }
     for _, other in ipairs(Cleaner.getActivePlayers()) do
         if Cleaner.chebyshevDistance(other:getX(), other:getY(), x, y) <= ACK_RADIUS then
             sendServerCommand(other, Cleaner.COMMAND_MODULE, "dropAck", payload)
@@ -225,7 +235,7 @@ local function settle(id, state, where)
     end
     if not claim.own and not claim.shared then claim.shared = sharesSquare(claim, where or whoStandsWhere()) end
 
-    local ids, at, waiting, inPlace = {}, nil, false, nil
+    local ids, spots, at, waiting, inPlace = {}, {}, nil, false, nil
     local name = playerObj:getUsername()
     for _, entry in ipairs(claim.entries) do
         local item = entry.item
@@ -238,7 +248,7 @@ local function settle(id, state, where)
                     claim.square:getX(), claim.square:getY()) <= 2 then
                 Cleaner.stampDrop(item, name)
                 at = Cleaner.stampMove(item, name) or at
-                ids[#ids + 1] = entry.id
+                ids[#ids + 1], spots[#spots + 1] = entry.id, Cleaner.landingSpot(worldObj)
             end
         elseif not entry.done then
             if item:getContainer() == claim.source then waiting = true else entry.done = true end
@@ -246,7 +256,7 @@ local function settle(id, state, where)
     end
     if #ids > 0 then
         Cleaner.markDirty(claim.square)
-        sendAck(claim, ids, name, at)
+        sendAck(claim, ids, spots, name, at)
     end
     if waiting then state.claim = claim end
 end

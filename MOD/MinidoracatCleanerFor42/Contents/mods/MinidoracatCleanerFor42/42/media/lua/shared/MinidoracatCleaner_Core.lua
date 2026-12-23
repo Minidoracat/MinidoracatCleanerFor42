@@ -1000,6 +1000,12 @@ function Cleaner.stampMove(item, username)
     return Cleaner.writeTouch(item, username, getTimestamp())
 end
 
+-- 認出「哪一次落地」：落在格子裡的哪一點，每丟一次都重新亂數（Transaction 用的 IsoWorldInventoryObject.java:82-90），
+-- 落地封包帶的是同一組浮點數（:479-480），所以兩端算出來一樣
+function Cleaner.landingSpot(worldObj)
+    return worldObj:getOffX() * 1000 + worldObj:getOffY()
+end
+
 -- 移除本 MOD 的所有章（新舊 key 一起）。用於物品放進工作站：vanilla 會在製作期間每秒把
 -- 輸入物品整件廣播給全服（CraftLogic.onUpdate → GameEntityNetwork sendToAll），章在那裡
 -- 只是被重送的負擔；而且章因人、因小時而異，會讓 CompressIdenticalItems 逐 byte 比對
