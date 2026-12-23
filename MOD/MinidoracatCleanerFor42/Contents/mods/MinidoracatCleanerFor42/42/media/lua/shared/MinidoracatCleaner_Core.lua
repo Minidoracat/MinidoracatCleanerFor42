@@ -1001,7 +1001,7 @@ function Cleaner.stampMove(item, username)
 end
 
 -- 認出「哪一次落地」：落在格子裡的哪一點，每丟一次都重新亂數（Transaction 用的 IsoWorldInventoryObject.java:82-90），
--- 落地封包帶的是同一組浮點數（:479-480），所以兩端算出來一樣
+-- 落地封包和區塊存檔帶的是同一組浮點數（:475-476），所以兩端算出來一樣
 function Cleaner.landingSpot(worldObj)
     return worldObj:getOffX() * 1000 + worldObj:getOffY()
 end

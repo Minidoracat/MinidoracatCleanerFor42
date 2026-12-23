@@ -374,8 +374,8 @@ local DROP_ACK_KEEP_MS = 10000
 local DROP_ACK_KEEP_LIMIT = 50
 local waitingAcks, nextAckRetry = {}, 0
 
--- 找得到的都補；全部補完回 true。編號和落點都要對：每丟一次落點就不同，同一件後來被撿走再丟就對不上，
--- 所以不管多晚補都不會蓋掉後來的人
+-- 找得到的都補；全部補完回 true。編號和落點都要對：每丟一次落點都重新亂數，同一件後來被撿走再丟就對不上，
+-- 不會蓋掉後來的人（兩次剛好同一點約百萬分之一，只影響提示，不影響清理）
 local function writeDropAck(ack)
     local square = getCell():getGridSquare(ack.x or 0, ack.y or 0, ack.z or 0)
     if not square then return false end
@@ -418,7 +418,7 @@ local function retryDropAcks()
     local acks = waitingAcks
     waitingAcks = {}
     for _, ack in ipairs(acks) do
-        if not writeDropAck(ack) and now < ack.till then waitingAcks[#waitingAcks + 1] = ack end
+        if now < ack.till and not writeDropAck(ack) then waitingAcks[#waitingAcks + 1] = ack end
     end
 end
 

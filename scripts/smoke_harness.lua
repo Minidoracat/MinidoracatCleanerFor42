@@ -8031,6 +8031,12 @@ do
     land(late, here, 9005)
     wait(500)
     check(by(late) == "carol", "超過 10 秒才看到：不補")
+    late = thing("carol")
+    early("ann", 9006, nil, late)
+    nowMs = nowMs + 10001 -- 畫面卡住，過期後的第一個 tick 才看得到東西
+    land(late, here, 9006)
+    runTicks(1)
+    check(by(late) == "carol", "卡住 10 秒才恢復：過期的不找也不補")
 
     -- 補完的不佔名額：一則還在等，中間 60 則一到就補完、60 則晚一點補完，等的那則仍要補到
     local first, second = thing(), nil
