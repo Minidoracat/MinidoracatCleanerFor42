@@ -3,11 +3,14 @@
 從換成家族模板前的 verify_mod.py 原樣搬來（模板沒有）：
   - 翻譯值無 Markdown 標記 — PZ 純文字顯示，** 與 ` 會原樣露出給玩家
   - DEFAULTS 對等宣告      — Core 的 Cleaner.DEFAULTS 鍵與 sandbox-options.txt 宣告要一一對應
+後來加的：
+  - 沙盒說明不超出畫面      — 說明框只在空格與換行處斷行，中日文整段沒空格會變成一長行
 """
 import json
 import os
 import re
 import sys
+import unicodedata
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -104,6 +107,29 @@ for m in MEDIA_DIRS:
                     badmd.append(f"{l}/{n} 的 {k}")
     md_label = "翻譯值無 Markdown 標記（PZ 純文字顯示，** 與 ` 會原樣露出）"
     fail(md_label, sorted(set(badmd))) if badmd else ok(md_label)
+
+    # ---- 沙盒說明不超出畫面 ----
+    # 說明框只在空格與換行處斷行（ISRichTextPanel.lua:421-471），中日文整段沒空格就是一長行。1920 寬的畫面約放得下
+    # 268 個半形字（全形算 2），再長右邊就看不到（2026-12-24 E2E 截圖：「記錄物品丟棄者與操作者」句尾被切掉）。
+    # 上限取 170，1280 寬也放得下；超過就在句號、分號後面加 \n
+    too_wide = []
+    for l in langs:
+        p = os.path.join(troot, l, "Sandbox.json")
+        if not os.path.isfile(p):
+            continue
+        try:
+            with open(p, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except Exception:
+            continue
+        for k, v in data.items():
+            if k.endswith("_tooltip"):
+                widest = max(sum(2 if unicodedata.east_asian_width(c) in "WFA" else 1 for c in part)
+                             for part in re.split(r"[ \n]", v))
+                if widest > 170:
+                    too_wide.append(f"{l}/Sandbox.json 的 {k}：{widest} 個半形字寬沒有空格或換行")
+    wide_label = "沙盒說明不超出畫面（沒有空格的一段最多 170 個半形字寬）"
+    fail(wide_label, too_wide) if too_wide else ok(wide_label)
 
 # ---- 10b. DEFAULTS 鍵 ↔ sandbox-options 宣告對等 ----
 # 抓「Core 加了 DEFAULTS、程式讀 getOption，卻忘了在 sandbox-options.txt 宣告」這整類 bug：
